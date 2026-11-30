@@ -1,4 +1,4 @@
-import os, sqlite3, json
+import os, sqlite3, json,ahpy,math
 from datetime import date, datetime, timedelta
 from flask import Flask, g, render_template, request, redirect, url_for, flash
 
@@ -45,6 +45,23 @@ def init_db():
     if "categoria" not in [r[1] for r in c.execute("PRAGMA table_info(despesas)")]:
         c.execute("ALTER TABLE despesas ADD COLUMN categoria TEXT")  # bancos criados antes desta versão
     c.execute("INSERT OR IGNORE INTO config VALUES('meta_salario','1800')")
+    PADROES_CONFIG = {
+        "hora_inicio": "08:30",
+        "hora_fim": "17:30",
+        "almoco_ativo": "1",
+        "almoco_inicio": "12:00",
+        "almoco_fim": "13:00",
+        "dias_funcionamento": json.dumps(
+            ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"],
+            ensure_ascii=False
+        ),
+        "c12": "1",
+        "c13": "1",
+        "c23": "1",
+    }
+    for chave, valor in PADROES_CONFIG.items():
+        c.execute("INSERT OR IGNORE INTO config(chave, valor) VALUES(?, ?)",
+            (chave, valor))
     c.commit(); c.close()
 
 @app.template_filter("brl")
@@ -115,6 +132,190 @@ def servico_excluir(i):  # só desativa, para não quebrar o histórico
 def sad():
     lista = db().execute("SELECT id, nome FROM servicos WHERE ativo=1 ORDER BY nome").fetchall()
     return render_template("sad.html", servicos=lista, dias=DIAS)
+
+DIAS_CONFIG = [
+    "Segunda", "Terça", "Quarta", "Quinta",
+    "Sexta", "Sábado", "Domingo"
+]
+
+# Escala fundamental de Saaty e seus recíprocos.
+ESCALA_AHP = [
+    ("1/9", "1/9 — o segundo é extremamente mais importante"),
+    ("1/7", "1/7 — o segundo é muito fortemente mais importante"),
+    ("1/5", "1/5 — o segundo é fortemente mais importante"),
+    ("1/3", "1/3 — o segundo é moderadamente mais importante"),
+    ("1", "1 — igualmente importantes"),
+    ("3", "3 — o primeiro é moderadamente mais importante"),
+    ("5", "5 — o primeiro é fortemente mais importante"),
+    ("7", "7 — o primeiro é muito fortemente mais importante"),
+    ("9", "9 — o primeiro é extremamente mais importante"),
+]
+
+
+def ler_config():
+    linhas = db().execute("SELECT chave, valor FROM config").fetchall()
+    valores = {r["chave"]: r["valor"] for r in linhas}
+
+    padroes = {
+        "hora_inicio": "08:30",
+        "hora_fim": "17:30",
+        "almoco_ativo": "1",
+        "almoco_inicio": "12:00",
+        "almoco_fim": "13:00",
+        "dias_funcionamento": json.dumps(
+            ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"],
+            ensure_ascii=False
+        ),
+        "c12": "1",
+        "c13": "1",
+        "c23": "1",
+    }
+    padroes.update(valores)
+
+    try:
+        padroes["dias_funcionamento"] = json.loads(
+            padroes["dias_funcionamento"]
+        )
+    except (TypeError, json.JSONDecodeError):
+        padroes["dias_funcionamento"] = []
+
+    return padroes
+
+
+def valor_saaty(valor):
+    """Converte '1/3', '1', '3' etc. em número."""
+    if "/" in valor:
+        numerador, denominador = valor.split("/", 1)
+        return float(numerador) / float(denominador)
+    return float(valor)
+
+def calcular_ahp(c12, c13, c23):
+
+    comparacoes = {
+        ("Aproveitamento dos intervalos",
+         "Redução do tempo ocioso"): valor_saaty(c12),
+
+        ("Aproveitamento dos intervalos",
+         "Equilíbrio da jornada"): valor_saaty(c13),
+
+        ("Redução do tempo ocioso",
+         "Equilíbrio da jornada"): valor_saaty(c23)
+    }
+
+    resultado = ahpy.Compare(
+        name="Critérios de agendamento",
+        comparisons=comparacoes,
+        precision=4,
+        random_index="saaty"
+    )
+
+    return {
+        "pesos": resultado.target_weights,
+        "consistencia": resultado.consistency_ratio
+    }
+
+@app.route("/configuracoes", methods=["GET", "POST"])
+def configuracoes():
+    d = db()
+
+    if request.method == "POST":
+        f = request.form
+
+        hora_inicio = f.get("hora_inicio", "")
+        hora_fim = f.get("hora_fim", "")
+        almoco_ativo = "1" if f.get("almoco_ativo") == "1" else "0"
+        almoco_inicio = f.get("almoco_inicio", "")
+        almoco_fim = f.get("almoco_fim", "")
+
+        dias_selecionados = [
+            dia for dia in DIAS_CONFIG if dia in f.getlist("dias")
+        ]
+
+        try:
+            inicio = datetime.strptime(hora_inicio, "%H:%M")
+            fim = datetime.strptime(hora_fim, "%H:%M")
+
+            if fim <= inicio:
+                raise ValueError("O encerramento deve ser depois do início.")
+
+            if not dias_selecionados:
+                raise ValueError("Selecione pelo menos um dia de atendimento.")
+
+            if almoco_ativo == "1":
+                almoco_i = datetime.strptime(almoco_inicio, "%H:%M")
+                almoco_f = datetime.strptime(almoco_fim, "%H:%M")
+
+                if almoco_f <= almoco_i:
+                    raise ValueError("O fim do almoço deve ser depois do início.")
+
+                if almoco_i < inicio or almoco_f > fim:
+                    raise ValueError(
+                        "O intervalo de almoço deve ficar dentro do expediente."
+                    )
+
+            c12 = f.get("c12", "1")
+            c13 = f.get("c13", "1")
+            c23 = f.get("c23", "1")
+
+            permitidos = {item[0] for item in ESCALA_AHP}
+
+            if not {c12, c13, c23}.issubset(permitidos):
+                raise ValueError("Valor de comparação AHP inválido.")
+
+            dados = {
+                "hora_inicio": hora_inicio,
+                "hora_fim": hora_fim,
+                "almoco_ativo": almoco_ativo,
+                "almoco_inicio": almoco_inicio,
+                "almoco_fim": almoco_fim,
+                "dias_funcionamento": json.dumps(
+                    dias_selecionados, ensure_ascii=False
+                ),
+                "c12": c12,
+                "c13": c13,
+                "c23": c23,
+            }
+
+            for chave, valor in dados.items():
+                d.execute(
+                    """
+                    INSERT INTO config(chave, valor)
+                    VALUES(?, ?)
+                    ON CONFLICT(chave)
+                    DO UPDATE SET valor=excluded.valor
+                    """,
+                    (chave, valor)
+                )
+
+            d.commit()
+            flash("Configurações salvas.")
+
+        except ValueError as erro:
+            flash(str(erro) or "Verifique os horários informados.")
+
+    cfg = ler_config()
+
+    # Calcula o AHP com as comparações salvas
+    try:
+        resultado = calcular_ahp(
+            cfg["c12"],
+            cfg["c13"],
+            cfg["c23"]
+        )
+    except (ValueError, ZeroDivisionError) as erro:
+        flash(f"Não foi possível calcular o AHP: {erro}")
+        resultado = {
+            "pesos": {},
+            "consistencia": None
+        }
+
+    return render_template(
+        "configuracoes.html",
+        cfg=cfg,
+        dias=DIAS_CONFIG,
+        escala=ESCALA_AHP,
+        resultado=resultado
+    )
 
 # ---------- AGENDAR ----------
 @app.route("/agendar", methods=["GET", "POST"])

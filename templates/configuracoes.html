@@ -1,0 +1,837 @@
+{% extends "base.html" %}
+{% block c %}
+<style>
+    /* ===== ESTILO GERAL ===== */
+
+    .config-container {
+        max-width: 850px;
+        margin: 25px auto;
+        padding: 0 15px 35px;
+        color: #34313a;
+    }
+
+    .config-container h1 {
+        font-size: 27px;
+        font-weight: 700;
+        margin-bottom: 8px;
+        color: #302c35;
+    }
+
+    .config-description {
+        color: #85808a;
+        font-size: 14px;
+        line-height: 1.6;
+        margin-bottom: 22px;
+    }
+
+    /* ===== CARDS ===== */
+
+    .config-section {
+        background: #ffffff;
+        padding: 26px;
+        margin-bottom: 20px;
+        border-radius: 15px;
+        border: 1px solid #ece8ed;
+        box-shadow: 0 3px 12px rgba(40, 30, 45, 0.04);
+    }
+
+    .config-section h2 {
+        font-size: 18px;
+        font-weight: 700;
+        color: #39333e;
+        margin: 0 0 7px;
+    }
+
+    .config-section > .config-description {
+        margin-bottom: 22px;
+    }
+
+    /* ===== CAMPOS ===== */
+
+    .campo {
+        margin-bottom: 18px;
+    }
+
+    .campo label:not(.check-label) {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        color: #55505b;
+        margin-bottom: 8px;
+    }
+
+    .campos-horario {
+        display: flex;
+        gap: 22px;
+        flex-wrap: wrap;
+    }
+
+    .campo input[type="time"] {
+        width: 100%;
+        max-width: 250px;
+        padding: 11px 13px;
+        background: #faf9fb;
+        color: #39333e;
+        border: 1px solid #e7e2e9;
+        border-radius: 9px;
+        font-size: 14px;
+        outline: none;
+        transition: 0.2s;
+    }
+
+    .campo input[type="time"]:focus {
+        border-color: #a18b9e;
+        box-shadow: 0 0 0 3px rgba(161, 139, 158, 0.12);
+    }
+
+    /* ===== CHECKBOXES ===== */
+
+    .dias-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+        gap: 10px;
+    }
+
+    .dia-item {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 11px 13px;
+        background: #faf9fb;
+        border: 1px solid #ece8ed;
+        border-radius: 9px;
+        color: #55505b;
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+
+    .dia-item:hover {
+        background: #f4f0f4;
+        border-color: #cbbbc9;
+    }
+
+    .dia-item:has(input:checked) {
+        background: #f3edf2;
+        border-color: #a18b9e;
+        color: #5c4558;
+    }
+
+    .dia-item input[type="checkbox"] {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 15px;
+        height: 15px;
+        min-width: 15px;
+        margin: 0;
+        border: 1.5px solid #c9c2cc;
+        border-radius: 4px;
+        background: #ffffff;
+        cursor: pointer;
+        position: relative;
+        transition: 0.2s;
+    }
+
+    .dia-item input[type="checkbox"]:checked {
+        background: #806779;
+        border-color: #806779;
+    }
+
+    .dia-item input[type="checkbox"]:checked::after {
+        content: "";
+        position: absolute;
+        left: 4px;
+        top: 1px;
+        width: 4px;
+        height: 8px;
+        border: solid #ffffff;
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+    }
+
+    .check-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        font-size: 13px;
+        font-weight: 500;
+        color: #55505b;
+        cursor: pointer;
+        margin-bottom: 0;
+    }
+
+    .check-label input[type="checkbox"] {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 15px;
+        height: 15px;
+        min-width: 15px;
+        margin: 0;
+        border: 1.5px solid #c9c2cc;
+        border-radius: 4px;
+        background: #ffffff;
+        cursor: pointer;
+        position: relative;
+    }
+
+    .check-label input[type="checkbox"]:checked {
+        background: #806779;
+        border-color: #806779;
+    }
+
+    .check-label input[type="checkbox"]:checked::after {
+        content: "";
+        position: absolute;
+        left: 4px;
+        top: 1px;
+        width: 4px;
+        height: 8px;
+        border: solid white;
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+    }
+
+    /* ===== COMPARAÇÕES AHP ===== */
+
+    .comparacao {
+        padding: 20px 0;
+        border-bottom: 1px solid #eeeaf0;
+    }
+
+    .comparacao:first-child {
+        padding-top: 0;
+    }
+
+    .comparacao:last-child {
+        border-bottom: none;
+        padding-bottom: 0;
+    }
+
+    .comparacao-titulo {
+        font-size: 14px;
+        font-weight: 650;
+        line-height: 1.5;
+        color: #45404a;
+        margin-bottom: 17px;
+    }
+
+    .slider-legenda {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        font-size: 11px;
+        color: #85808a;
+        margin-bottom: 13px;
+    }
+
+    .slider-legenda span:nth-child(2) {
+        text-align: center;
+        color: #716774;
+        font-weight: 600;
+    }
+
+    .slider-ahp {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 100%;
+        height: 5px;
+        border-radius: 10px;
+        background: #e9e3e9;
+        outline: none;
+        cursor: pointer;
+    }
+
+    .slider-ahp::-webkit-slider-thumb {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 19px;
+        height: 19px;
+        border-radius: 50%;
+        background: #806779;
+        border: 3px solid #ffffff;
+        box-shadow: 0 1px 5px rgba(40, 30, 45, 0.25);
+        cursor: pointer;
+    }
+
+    .slider-ahp::-moz-range-thumb {
+        width: 15px;
+        height: 15px;
+        border-radius: 50%;
+        background: #806779;
+        border: 3px solid #ffffff;
+        box-shadow: 0 1px 5px rgba(40, 30, 45, 0.25);
+        cursor: pointer;
+    }
+
+    .slider-ahp:focus-visible {
+        outline: 2px solid #b7a3b5;
+        outline-offset: 5px;
+    }
+
+    .slider-valor {
+        text-align: center;
+        font-size: 12px;
+        font-weight: 600;
+        color: #725c70;
+        background: #f6f1f5;
+        padding: 9px 12px;
+        border-radius: 7px;
+        margin-top: 14px;
+    }
+
+    /* ===== BOTÃO ===== */
+
+    .btn-salvar {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 12px 25px;
+        border: none;
+        border-radius: 9px;
+        background: #514451;
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+
+    .btn-salvar:hover {
+        background: #6b596b;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 10px rgba(50, 35, 50, 0.13);
+    }
+
+    /* ===== RESULTADO AHP ===== */
+
+    .resultado-ahp {
+        background: #faf8fa;
+        border: 1px solid #eee8ef;
+        padding: 20px;
+        border-radius: 11px;
+        margin-top: 18px;
+    }
+
+    .resultado-ahp h3 {
+        font-size: 15px;
+        color: #45404a;
+        margin: 0 0 14px;
+    }
+
+    .peso-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 15px;
+        padding: 12px 0;
+        border-bottom: 1px solid #ebe6ec;
+        font-size: 13px;
+        color: #625c66;
+    }
+
+    .peso-item:last-child {
+        border-bottom: none;
+    }
+
+    .peso-item strong {
+        color: #59485a;
+        font-size: 14px;
+    }
+
+    .consistencia {
+        margin-top: 17px;
+        padding-top: 15px;
+        border-top: 1px solid #e9e3e9;
+        font-size: 13px;
+        font-weight: 600;
+        color: #514451;
+    }
+
+    .status-consistencia {
+        display: inline-block;
+        margin-top: 10px;
+        padding: 7px 11px;
+        border-radius: 7px;
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .status-ok {
+        background: #eee9ef;
+        color: #655468;
+    }
+
+    .status-alerta {
+        background: #f5eee5;
+        color: #956c3f;
+    }
+
+    /* ===== RESPONSIVIDADE ===== */
+
+    @media (max-width: 600px) {
+        .config-container {
+            margin-top: 15px;
+            padding: 0 10px 25px;
+        }
+
+        .config-section {
+            padding: 19px;
+            border-radius: 12px;
+        }
+
+        .config-container h1 {
+            font-size: 23px;
+        }
+
+        .slider-legenda {
+            font-size: 9px;
+        }
+
+        .dias-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+
+        .btn-salvar {
+            width: 100%;
+        }
+    }
+
+    .config-container .dia-item input[type="checkbox"],
+    .config-container .check-label input[type="checkbox"] {
+        appearance: none !important;
+        -webkit-appearance: none !important;
+
+        width: 16px !important;
+        height: 16px !important;
+        min-width: 16px !important;
+        min-height: 16px !important;
+        max-width: 16px !important;
+        max-height: 16px !important;
+
+        padding: 0 !important;
+        margin: 0 !important;
+
+        flex: 0 0 16px !important;
+
+        border: 1.5px solid #c9c2cc !important;
+        border-radius: 4px !important;
+        background: #ffffff !important;
+
+        position: relative;
+        cursor: pointer;
+        box-shadow: none !important;
+    }
+
+    .config-container .dia-item input[type="checkbox"]:checked,
+    .config-container .check-label input[type="checkbox"]:checked {
+        background: #806779 !important;
+        border-color: #806779 !important;
+    }
+
+    .config-container .dia-item input[type="checkbox"]:checked::after,
+    .config-container .check-label input[type="checkbox"]:checked::after {
+        content: "";
+        position: absolute;
+        left: 4px;
+        top: 1px;
+        width: 4px;
+        height: 8px;
+        border: solid #fff;
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+    }
+
+</style>
+
+
+<div class="config-container">
+
+    <h1>Configurações</h1>
+
+    <p class="config-description">
+        Personalize sua rotina de atendimento e as preferências
+        utilizadas pelo sistema para recomendar horários.
+    </p>
+
+    <form method="POST">
+
+        <!-- HORÁRIO DE FUNCIONAMENTO -->
+        <section class="config-section">
+
+            <h2>Horário de funcionamento</h2>
+
+            <p class="config-description">
+                Defina o horário de início e encerramento dos seus atendimentos.
+            </p>
+
+            <div class="campos-horario">
+
+                <div class="campo">
+                    <label for="hora_inicio">Início do expediente</label>
+                    <input
+                        type="time"
+                        id="hora_inicio"
+                        name="hora_inicio"
+                        value="{{ cfg.hora_inicio }}"
+                        required
+                    >
+                </div>
+
+                <div class="campo">
+                    <label for="hora_fim">Fim do expediente</label>
+                    <input
+                        type="time"
+                        id="hora_fim"
+                        name="hora_fim"
+                        value="{{ cfg.hora_fim }}"
+                        required
+                    >
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- INTERVALO DE ALMOÇO -->
+        <section class="config-section">
+
+            <h2>Intervalo de almoço</h2>
+
+            <p class="config-description">
+                Informe se existe um período reservado para almoço.
+            </p>
+
+            <div class="campo">
+
+                <label class="check-label">
+                    <input
+                        type="checkbox"
+                        name="almoco_ativo"
+                        value="1"
+                        {% if cfg.almoco_ativo == "1" %}checked{% endif %}
+                    >
+                    Possuo intervalo de almoço
+                </label>
+
+            </div>
+
+            <div class="campos-horario">
+
+                <div class="campo">
+                    <label for="almoco_inicio">Início do almoço</label>
+                    <input
+                        type="time"
+                        id="almoco_inicio"
+                        name="almoco_inicio"
+                        value="{{ cfg.almoco_inicio }}"
+                    >
+                </div>
+
+                <div class="campo">
+                    <label for="almoco_fim">Fim do almoço</label>
+                    <input
+                        type="time"
+                        id="almoco_fim"
+                        name="almoco_fim"
+                        value="{{ cfg.almoco_fim }}"
+                    >
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- DIAS DE ATENDIMENTO -->
+        <section class="config-section">
+
+            <h2>Dias de atendimento</h2>
+
+            <p class="config-description">
+                Selecione os dias da semana em que você realiza atendimentos.
+            </p>
+
+            {% set dias = [
+                "Segunda",
+                "Terça",
+                "Quarta",
+                "Quinta",
+                "Sexta",
+                "Sábado",
+                "Domingo"
+            ] %}
+
+            <div class="dias-grid">
+
+                {% for dia in dias %}
+
+                    <label class="dia-item">
+
+                        <input
+                            type="checkbox"
+                            name="dias_funcionamento"
+                            value="{{ dia }}"
+                            {% if dia in cfg.dias_funcionamento %}checked{% endif %}
+                        >
+
+                        {{ dia }}
+
+                    </label>
+
+                {% endfor %}
+
+            </div>
+
+        </section>
+
+
+        <!-- PREFERÊNCIAS AHP -->
+        <section class="config-section">
+
+            <h2>Preferências de agendamento</h2>
+
+            <p class="config-description">
+                Defina quais critérios devem ter maior importância
+                na recomendação dos horários. Utilize as barras para
+                indicar suas preferências.
+            </p>
+
+            {% set posicoes = {
+                "1/9": -4,
+                "1/7": -3,
+                "1/5": -2,
+                "1/3": -1,
+                "1": 0,
+                "3": 1,
+                "5": 2,
+                "7": 3,
+                "9": 4
+            } %}
+
+
+            <!-- COMPARAÇÃO 1 -->
+            <div class="comparacao">
+
+                <div class="comparacao-titulo">
+                    1. Aproveitamento dos intervalos × Redução do tempo ocioso
+                </div>
+
+                <div class="slider-legenda">
+                    <span>Aproveitamento</span>
+                    <span>Igual importância</span>
+                    <span>Redução da ociosidade</span>
+                </div>
+
+                <input
+                    class="slider-ahp"
+                    type="range"
+                    id="slider-c12"
+                    min="-4"
+                    max="4"
+                    step="1"
+                    value="{{ posicoes.get(cfg.c12, 0) }}"
+                >
+
+                <input
+                    type="hidden"
+                    id="c12"
+                    name="c12"
+                    value="{{ cfg.c12 }}"
+                >
+
+                <div class="slider-valor" id="valor-c12"></div>
+
+            </div>
+
+
+            <!-- COMPARAÇÃO 2 -->
+            <div class="comparacao">
+
+                <div class="comparacao-titulo">
+                    2. Aproveitamento dos intervalos × Equilíbrio da jornada
+                </div>
+
+                <div class="slider-legenda">
+                    <span>Aproveitamento</span>
+                    <span>Igual importância</span>
+                    <span>Equilíbrio da jornada</span>
+                </div>
+
+                <input
+                    class="slider-ahp"
+                    type="range"
+                    id="slider-c13"
+                    min="-4"
+                    max="4"
+                    step="1"
+                    value="{{ posicoes.get(cfg.c13, 0) }}"
+                >
+
+                <input
+                    type="hidden"
+                    id="c13"
+                    name="c13"
+                    value="{{ cfg.c13 }}"
+                >
+
+                <div class="slider-valor" id="valor-c13"></div>
+
+            </div>
+
+
+            <!-- COMPARAÇÃO 3 -->
+            <div class="comparacao">
+
+                <div class="comparacao-titulo">
+                    3. Redução do tempo ocioso × Equilíbrio da jornada
+                </div>
+
+                <div class="slider-legenda">
+                    <span>Redução da ociosidade</span>
+                    <span>Igual importância</span>
+                    <span>Equilíbrio da jornada</span>
+                </div>
+
+                <input
+                    class="slider-ahp"
+                    type="range"
+                    id="slider-c23"
+                    min="-4"
+                    max="4"
+                    step="1"
+                    value="{{ posicoes.get(cfg.c23, 0) }}"
+                >
+
+                <input
+                    type="hidden"
+                    id="c23"
+                    name="c23"
+                    value="{{ cfg.c23 }}"
+                >
+
+                <div class="slider-valor" id="valor-c23"></div>
+
+            </div>
+
+        </section>
+
+
+        <button type="submit" class="btn-salvar">
+            Salvar configurações
+        </button>
+
+    </form>
+
+
+    <!-- RESULTADO DA ANÁLISE AHP -->
+    {% if resultado %}
+
+        <section class="config-section" style="margin-top: 25px;">
+
+            <h2>Resultado da análise AHP</h2>
+
+            <p class="config-description">
+                Confira os pesos de importância atribuídos a cada critério
+                e a consistência das comparações realizadas.
+            </p>
+
+            <div class="resultado-ahp">
+
+                <h3>Pesos dos critérios</h3>
+
+                {% for criterio, peso in resultado.pesos.items() %}
+
+                    <div class="peso-item">
+                        <span>{{ criterio }}</span>
+
+                        <strong>
+                            {{ "%.2f"|format(peso * 100) }}%
+                        </strong>
+                    </div>
+
+                {% endfor %}
+
+                <div class="consistencia">
+
+                    Razão de consistência (RC):
+                    {{ "%.4f"|format(resultado.consistencia) }}
+
+                    {% if resultado.consistencia <= 0.10 %}
+
+                        <div class="status-consistencia status-ok">
+                            Comparações consistentes
+                        </div>
+
+                    {% else %}
+
+                        <div class="status-consistencia status-alerta">
+                            Inconsistência identificada. Revise suas escolhas.
+                        </div>
+
+                    {% endif %}
+
+                </div>
+
+            </div>
+
+        </section>
+
+    {% endif %}
+
+</div>
+
+
+<script>
+
+    const valoresAHP = {
+        "-4": "1/9",
+        "-3": "1/7",
+        "-2": "1/5",
+        "-1": "1/3",
+        "0": "1",
+        "1": "3",
+        "2": "5",
+        "3": "7",
+        "4": "9"
+    };
+
+    const descricoesAHP = {
+        "-4": "O segundo critério é extremamente mais importante",
+        "-3": "O segundo critério é muito fortemente mais importante",
+        "-2": "O segundo critério é fortemente mais importante",
+        "-1": "O segundo critério é moderadamente mais importante",
+        "0": "Os dois critérios têm a mesma importância",
+        "1": "O primeiro critério é moderadamente mais importante",
+        "2": "O primeiro critério é fortemente mais importante",
+        "3": "O primeiro critério é muito fortemente mais importante",
+        "4": "O primeiro critério é extremamente mais importante"
+    };
+
+    ["c12", "c13", "c23"].forEach(function(id) {
+
+        const slider = document.getElementById("slider-" + id);
+        const campoOculto = document.getElementById(id);
+        const resultado = document.getElementById("valor-" + id);
+
+        function atualizar() {
+
+            const posicao = slider.value;
+
+            campoOculto.value = valoresAHP[posicao];
+
+            resultado.textContent =
+                valoresAHP[posicao] + " — " + descricoesAHP[posicao];
+
+        }
+
+        slider.addEventListener("input", atualizar);
+
+        atualizar();
+
+    });
+
+</script>
+{% endblock %}
