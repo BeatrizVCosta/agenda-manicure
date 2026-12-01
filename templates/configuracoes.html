@@ -1,5 +1,7 @@
+
 {% extends "base.html" %}
 {% block c %}
+
 <style>
     /* ===== ESTILO GERAL ===== */
 
@@ -118,38 +120,6 @@
         color: #5c4558;
     }
 
-    .dia-item input[type="checkbox"] {
-        appearance: none;
-        -webkit-appearance: none;
-        width: 15px;
-        height: 15px;
-        min-width: 15px;
-        margin: 0;
-        border: 1.5px solid #c9c2cc;
-        border-radius: 4px;
-        background: #ffffff;
-        cursor: pointer;
-        position: relative;
-        transition: 0.2s;
-    }
-
-    .dia-item input[type="checkbox"]:checked {
-        background: #806779;
-        border-color: #806779;
-    }
-
-    .dia-item input[type="checkbox"]:checked::after {
-        content: "";
-        position: absolute;
-        left: 4px;
-        top: 1px;
-        width: 4px;
-        height: 8px;
-        border: solid #ffffff;
-        border-width: 0 2px 2px 0;
-        transform: rotate(45deg);
-    }
-
     .check-label {
         display: inline-flex;
         align-items: center;
@@ -161,35 +131,118 @@
         margin-bottom: 0;
     }
 
-    .check-label input[type="checkbox"] {
-        appearance: none;
-        -webkit-appearance: none;
-        width: 15px;
-        height: 15px;
-        min-width: 15px;
-        margin: 0;
-        border: 1.5px solid #c9c2cc;
-        border-radius: 4px;
-        background: #ffffff;
-        cursor: pointer;
+    .config-container .dia-item input[type="checkbox"],
+    .config-container .check-label input[type="checkbox"] {
+        appearance: none !important;
+        -webkit-appearance: none !important;
+        width: 16px !important;
+        height: 16px !important;
+        min-width: 16px !important;
+        min-height: 16px !important;
+        max-width: 16px !important;
+        max-height: 16px !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        flex: 0 0 16px !important;
+        border: 1.5px solid #c9c2cc !important;
+        border-radius: 4px !important;
+        background: #ffffff !important;
         position: relative;
+        cursor: pointer;
+        box-shadow: none !important;
     }
 
-    .check-label input[type="checkbox"]:checked {
-        background: #806779;
-        border-color: #806779;
+    .config-container .dia-item input[type="checkbox"]:checked,
+    .config-container .check-label input[type="checkbox"]:checked {
+        background: #806779 !important;
+        border-color: #806779 !important;
     }
 
-    .check-label input[type="checkbox"]:checked::after {
+    .config-container .dia-item input[type="checkbox"]:checked::after,
+    .config-container .check-label input[type="checkbox"]:checked::after {
         content: "";
         position: absolute;
         left: 4px;
         top: 1px;
         width: 4px;
         height: 8px;
-        border: solid white;
+        border: solid #ffffff;
         border-width: 0 2px 2px 0;
         transform: rotate(45deg);
+    }
+
+    /* ===== PREFERÊNCIA DE TURNO ===== */
+
+    .turno-opcoes {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+        margin-top: 15px;
+    }
+
+    .turno-opcao {
+        position: relative;
+    }
+
+    .turno-opcao input[type="radio"] {
+        position: absolute;
+        opacity: 0;
+        width: 1px;
+        height: 1px;
+    }
+
+    .turno-opcao label {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        min-height: 105px;
+        padding: 15px 10px;
+        border: 1px solid #ece8ed;
+        border-radius: 11px;
+        background: #faf9fb;
+        color: #625b67;
+        cursor: pointer;
+        text-align: center;
+        transition: 0.2s ease;
+    }
+
+    .turno-opcao label:hover {
+        background: #f4f0f4;
+        border-color: #cbbbc9;
+    }
+
+    .turno-opcao input[type="radio"]:checked + label {
+        background: #f3edf2;
+        border-color: #a18b9e;
+        color: #5c4558;
+        box-shadow: 0 0 0 1px #a18b9e;
+    }
+
+    .turno-opcao input[type="radio"]:focus-visible + label {
+        outline: 2px solid #b7a3b5;
+        outline-offset: 3px;
+    }
+
+    .turno-icone {
+        font-size: 22px;
+        line-height: 1;
+    }
+
+    .turno-nome {
+        font-size: 13px;
+        font-weight: 650;
+    }
+
+    .turno-descricao {
+        font-size: 11px;
+        color: #85808a;
+        line-height: 1.4;
+    }
+
+    .turno-opcao input[type="radio"]:checked + label .turno-descricao {
+        color: #725c70;
     }
 
     /* ===== COMPARAÇÕES AHP ===== */
@@ -393,54 +446,26 @@
             grid-template-columns: repeat(2, 1fr);
         }
 
+        .turno-opcoes {
+            gap: 7px;
+        }
+
+        .turno-opcao label {
+            padding: 12px 5px;
+            min-height: 100px;
+        }
+
+        .turno-nome {
+            font-size: 11px;
+        }
+
+        .turno-descricao {
+            font-size: 10px;
+        }
+
         .btn-salvar {
             width: 100%;
         }
-    }
-
-    .config-container .dia-item input[type="checkbox"],
-    .config-container .check-label input[type="checkbox"] {
-        appearance: none !important;
-        -webkit-appearance: none !important;
-
-        width: 16px !important;
-        height: 16px !important;
-        min-width: 16px !important;
-        min-height: 16px !important;
-        max-width: 16px !important;
-        max-height: 16px !important;
-
-        padding: 0 !important;
-        margin: 0 !important;
-
-        flex: 0 0 16px !important;
-
-        border: 1.5px solid #c9c2cc !important;
-        border-radius: 4px !important;
-        background: #ffffff !important;
-
-        position: relative;
-        cursor: pointer;
-        box-shadow: none !important;
-    }
-
-    .config-container .dia-item input[type="checkbox"]:checked,
-    .config-container .check-label input[type="checkbox"]:checked {
-        background: #806779 !important;
-        border-color: #806779 !important;
-    }
-
-    .config-container .dia-item input[type="checkbox"]:checked::after,
-    .config-container .check-label input[type="checkbox"]:checked::after {
-        content: "";
-        position: absolute;
-        left: 4px;
-        top: 1px;
-        width: 4px;
-        height: 8px;
-        border: solid #fff;
-        border-width: 0 2px 2px 0;
-        transform: rotate(45deg);
     }
 
 </style>
@@ -458,6 +483,7 @@
     <form method="POST">
 
         <!-- HORÁRIO DE FUNCIONAMENTO -->
+
         <section class="config-section">
 
             <h2>Horário de funcionamento</h2>
@@ -470,6 +496,7 @@
 
                 <div class="campo">
                     <label for="hora_inicio">Início do expediente</label>
+
                     <input
                         type="time"
                         id="hora_inicio"
@@ -481,6 +508,7 @@
 
                 <div class="campo">
                     <label for="hora_fim">Fim do expediente</label>
+
                     <input
                         type="time"
                         id="hora_fim"
@@ -496,6 +524,7 @@
 
 
         <!-- INTERVALO DE ALMOÇO -->
+
         <section class="config-section">
 
             <h2>Intervalo de almoço</h2>
@@ -522,6 +551,7 @@
 
                 <div class="campo">
                     <label for="almoco_inicio">Início do almoço</label>
+
                     <input
                         type="time"
                         id="almoco_inicio"
@@ -532,6 +562,7 @@
 
                 <div class="campo">
                     <label for="almoco_fim">Fim do almoço</label>
+
                     <input
                         type="time"
                         id="almoco_fim"
@@ -546,6 +577,7 @@
 
 
         <!-- DIAS DE ATENDIMENTO -->
+
         <section class="config-section">
 
             <h2>Dias de atendimento</h2>
@@ -588,7 +620,101 @@
         </section>
 
 
+        <!-- PREFERÊNCIA DE TURNO -->
+
+        <section class="config-section">
+
+            <h2>Preferência de período</h2>
+
+            <p class="config-description">
+                Informe em qual período do dia você prefere realizar seus
+                atendimentos. Essa preferência será considerada pelo sistema
+                na recomendação dos horários.
+            </p>
+
+            <div class="turno-opcoes">
+
+                <div class="turno-opcao">
+
+                    <input
+                        type="radio"
+                        id="turno_manha"
+                        name="turno_preferido"
+                        value="manha"
+                        {% if cfg.turno_preferido == "manha" %}checked{% endif %}
+                    >
+
+                    <label for="turno_manha">
+
+                        <span class="turno-icone">☀</span>
+
+                        <span class="turno-nome">Manhã</span>
+
+                        <span class="turno-descricao">
+                            Prefiro atender pela manhã
+                        </span>
+
+                    </label>
+
+                </div>
+
+
+                <div class="turno-opcao">
+
+                    <input
+                        type="radio"
+                        id="turno_tarde"
+                        name="turno_preferido"
+                        value="tarde"
+                        {% if cfg.turno_preferido == "tarde" %}checked{% endif %}
+                    >
+
+                    <label for="turno_tarde">
+
+                        <span class="turno-icone">◷</span>
+
+                        <span class="turno-nome">Tarde</span>
+
+                        <span class="turno-descricao">
+                            Prefiro atender à tarde
+                        </span>
+
+                    </label>
+
+                </div>
+
+
+                <div class="turno-opcao">
+
+                    <input
+                        type="radio"
+                        id="turno_ambos"
+                        name="turno_preferido"
+                        value="ambos"
+                        {% if cfg.turno_preferido == "ambos" %}checked{% endif %}
+                    >
+
+                    <label for="turno_ambos">
+
+                        <span class="turno-icone">◐</span>
+
+                        <span class="turno-nome">Ambos</span>
+
+                        <span class="turno-descricao">
+                            Tenho preferência pelos dois períodos
+                        </span>
+
+                    </label>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
         <!-- PREFERÊNCIAS AHP -->
+
         <section class="config-section">
 
             <h2>Preferências de agendamento</h2>
@@ -600,29 +726,30 @@
             </p>
 
             {% set posicoes = {
-                "1/9": -4,
-                "1/7": -3,
-                "1/5": -2,
-                "1/3": -1,
+                "9": -4,
+                "7": -3,
+                "5": -2,
+                "3": -1,
                 "1": 0,
-                "3": 1,
-                "5": 2,
-                "7": 3,
-                "9": 4
+                "1/3": 1,
+                "1/5": 2,
+                "1/7": 3,
+                "1/9": 4
             } %}
 
 
             <!-- COMPARAÇÃO 1 -->
+
             <div class="comparacao">
 
                 <div class="comparacao-titulo">
-                    1. Aproveitamento dos intervalos × Redução do tempo ocioso
+                    1. Redução do tempo ocioso × Equilíbrio da jornada
                 </div>
 
                 <div class="slider-legenda">
-                    <span>Aproveitamento</span>
-                    <span>Igual importância</span>
                     <span>Redução da ociosidade</span>
+                    <span>Igual importância</span>
+                    <span>Equilíbrio da jornada</span>
                 </div>
 
                 <input
@@ -648,16 +775,17 @@
 
 
             <!-- COMPARAÇÃO 2 -->
+
             <div class="comparacao">
 
                 <div class="comparacao-titulo">
-                    2. Aproveitamento dos intervalos × Equilíbrio da jornada
+                    2. Redução do tempo ocioso × Preferência por períodos do dia
                 </div>
 
                 <div class="slider-legenda">
-                    <span>Aproveitamento</span>
+                    <span>Redução da ociosidade</span>
                     <span>Igual importância</span>
-                    <span>Equilíbrio da jornada</span>
+                    <span>Preferência de período</span>
                 </div>
 
                 <input
@@ -683,16 +811,17 @@
 
 
             <!-- COMPARAÇÃO 3 -->
+
             <div class="comparacao">
 
                 <div class="comparacao-titulo">
-                    3. Redução do tempo ocioso × Equilíbrio da jornada
+                    3. Equilíbrio da jornada × Preferência por períodos do dia
                 </div>
 
                 <div class="slider-legenda">
-                    <span>Redução da ociosidade</span>
-                    <span>Igual importância</span>
                     <span>Equilíbrio da jornada</span>
+                    <span>Igual importância</span>
+                    <span>Preferência de período</span>
                 </div>
 
                 <input
@@ -727,6 +856,7 @@
 
 
     <!-- RESULTADO DA ANÁLISE AHP -->
+
     {% if resultado %}
 
         <section class="config-section" style="margin-top: 25px;">
@@ -745,35 +875,41 @@
                 {% for criterio, peso in resultado.pesos.items() %}
 
                     <div class="peso-item">
+
                         <span>{{ criterio }}</span>
 
                         <strong>
                             {{ "%.2f"|format(peso * 100) }}%
                         </strong>
+
                     </div>
 
                 {% endfor %}
 
-                <div class="consistencia">
+                {% if resultado.consistencia is not none %}
 
-                    Razão de consistência (RC):
-                    {{ "%.4f"|format(resultado.consistencia) }}
+                    <div class="consistencia">
 
-                    {% if resultado.consistencia <= 0.10 %}
+                        Razão de consistência (RC):
+                        {{ "%.4f"|format(resultado.consistencia) }}
 
-                        <div class="status-consistencia status-ok">
-                            Comparações consistentes
-                        </div>
+                        {% if resultado.consistencia <= 0.10 %}
 
-                    {% else %}
+                            <div class="status-consistencia status-ok">
+                                Comparações consistentes
+                            </div>
 
-                        <div class="status-consistencia status-alerta">
-                            Inconsistência identificada. Revise suas escolhas.
-                        </div>
+                        {% else %}
 
-                    {% endif %}
+                            <div class="status-consistencia status-alerta">
+                                Inconsistência identificada. Revise suas escolhas.
+                            </div>
 
-                </div>
+                        {% endif %}
+
+                    </div>
+
+                {% endif %}
 
             </div>
 
@@ -787,27 +923,27 @@
 <script>
 
     const valoresAHP = {
-        "-4": "1/9",
-        "-3": "1/7",
-        "-2": "1/5",
-        "-1": "1/3",
+        "-4": "9",
+        "-3": "7",
+        "-2": "5",
+        "-1": "3",
         "0": "1",
-        "1": "3",
-        "2": "5",
-        "3": "7",
-        "4": "9"
+        "1": "1/3",
+        "2": "1/5",
+        "3": "1/7",
+        "4": "1/9"
     };
 
     const descricoesAHP = {
-        "-4": "O segundo critério é extremamente mais importante",
-        "-3": "O segundo critério é muito fortemente mais importante",
-        "-2": "O segundo critério é fortemente mais importante",
-        "-1": "O segundo critério é moderadamente mais importante",
+        "-4": "O primeiro critério é extremamente mais importante",
+        "-3": "O primeiro critério é muito fortemente mais importante",
+        "-2": "O primeiro critério é fortemente mais importante",
+        "-1": "O primeiro critério é moderadamente mais importante",
         "0": "Os dois critérios têm a mesma importância",
-        "1": "O primeiro critério é moderadamente mais importante",
-        "2": "O primeiro critério é fortemente mais importante",
-        "3": "O primeiro critério é muito fortemente mais importante",
-        "4": "O primeiro critério é extremamente mais importante"
+        "1": "O segundo critério é moderadamente mais importante",
+        "2": "O segundo critério é fortemente mais importante",
+        "3": "O segundo critério é muito fortemente mais importante",
+        "4": "O segundo critério é extremamente mais importante"
     };
 
     ["c12", "c13", "c23"].forEach(function(id) {
@@ -834,4 +970,5 @@
     });
 
 </script>
+
 {% endblock %}
