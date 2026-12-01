@@ -1,3 +1,6 @@
+from dotenv import load_dotenv
+load_dotenv()
+
 import os, sqlite3, json,ahpy,math
 from datetime import date, datetime, timedelta
 from flask import Flask, g, render_template, request, redirect, url_for, flash

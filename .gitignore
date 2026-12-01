@@ -1,3 +1,5 @@
 manicure.db
 __pycache__/
 .venv/
+.env
+.env.*
