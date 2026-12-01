@@ -1,12 +1,11 @@
-
 {% extends "base.html" %}
 {% block c %}
 
 <h2>Novo agendamento</h2>
 
-<!-- PASSO 1: PROCEDIMENTO -->
+<!-- PASSO 1: PROCEDIMENTO, NÍVEL, DURAÇÃO E SEMANA -->
 <div class="passo">
-    <span class="n">1</span> Procedimento
+    <span class="n">1</span> Procedimento e nível
 </div>
 
 <form class="card" method="get" action="{{ url_for('agendar') }}">
@@ -19,15 +18,64 @@
         {% for s in servicos %}
         <option value="{{ s.id }}"
             {% if s.id == pre_serv %}selected{% endif %}>
-            {{ s.nome }} — {{ s.preco|brl }} ({{ s.horas }}h)
+            {{ s.nome }} — {{ s.preco|brl }}
         </option>
         {% endfor %}
     </select>
 
-    <details class="ref">
-        <summary>Referência de tempos por tipo de trabalho</summary>
-        {% include "_categorias.html" %}
-    </details>
+    <fieldset class="niveis">
+        <legend>Nível de complexidade</legend>
+
+        <div class="niveis-grade">
+            {% for n, t in niveis.items() %}
+            <label class="nivel" data-nivel="{{ n }}">
+                <input
+                    type="radio"
+                    name="nivel"
+                    value="{{ n }}"
+                    {% if n == nivel %}checked{% endif %}
+                >
+                <span class="nivel-topo">
+                    <b>Nível {{ n }}</b>
+                    <span class="nivel-h" data-h></span>
+                </span>
+                <strong>{{ t[0] }}</strong>
+                {% if t[1] %}<span class="detalhe">{{ t[1] }}</span>{% endif %}
+            </label>
+            {% endfor %}
+        </div>
+
+        <small id="aviso-nivel" class="aviso-dom" role="status" hidden></small>
+    </fieldset>
+
+    <label for="duracao">Duração estimada (horas)</label>
+
+    <input
+        type="number"
+        id="duracao"
+        name="duracao"
+        step="any"
+        min="0.25"
+        max="12"
+        required
+        value="{{ '%g'|format(duracao) if duracao else '' }}"
+    >
+    <small id="dica-duracao"></small>
+
+    <label for="semana">Semana do atendimento</label>
+
+    <select name="semana" id="semana">
+        {% for o in semanas %}
+        <option value="{{ o.n }}" {% if o.n == semana %}selected{% endif %}>
+            {{ o.rotulo }}
+        </option>
+        {% endfor %}
+    </select>
+
+    <small>
+        A duração é calculada pelo procedimento e pelo nível, e você pode ajustá-la.
+        O horário final segue o combinado com a cliente.
+    </small>
 
     <button type="submit" class="btn grande">
         Buscar sugestões de horários
@@ -35,18 +83,25 @@
 
 </form>
 
-{% if pre_serv %}
+{% if buscou %}
 
 <!-- PASSO 2: SUGESTÕES -->
 <div class="passo">
     <span class="n">2</span> Sugestões de horários pelo AHP
 </div>
 
+<small class="resumo-busca">
+    {{ servico_sel.nome }} · Nível {{ nivel }} · {{ duracao|h_br }} h · {{ rotulo_semana }}
+</small>
+
 {% if sugestoes %}
 
 <form class="card" method="post" id="form-agendamento">
 
     <input type="hidden" name="servico_id" value="{{ pre_serv }}">
+    <input type="hidden" name="nivel" value="{{ nivel }}">
+    <input type="hidden" name="duracao" value="{{ '%g'|format(duracao) }}">
+    <input type="hidden" name="semana" value="{{ semana }}">
     <input type="hidden" name="data" id="data-escolhida">
     <input type="hidden" name="hora" id="hora-escolhida">
 
@@ -174,8 +229,8 @@
 
 <div class="painel-vazio">
     <div class="vazio">
-        Não foram encontrados horários disponíveis
-        para este procedimento no restante desta semana.
+        Não foram encontrados horários disponíveis para este procedimento
+        nesta semana. Experimente outra semana ou ajuste a duração.
     </div>
 </div>
 
@@ -183,6 +238,74 @@
 {% endif %}
 
 <style>
+.niveis {
+    border: 0;
+    padding: 0;
+    margin: 14px 0 0;
+    min-width: 0;
+}
+
+.niveis legend {
+    padding: 0;
+    margin-bottom: 6px;
+    font-weight: 600;
+}
+
+.niveis-grade {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.nivel {
+    display: block;
+    padding: 10px 12px;
+    border: 1px solid #e5e0e9;
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.nivel:has(input:checked) {
+    border: 2px solid #80658f;
+    padding: 9px 11px;
+    background: #f8f4fa;
+}
+
+.nivel.bloqueado {
+    opacity: .5;
+    cursor: not-allowed;
+    background: #f4f2f4;
+}
+
+.nivel input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.nivel-topo {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 3px;
+}
+
+.nivel-h {
+    font-size: 12px;
+    color: #604b70;
+    font-weight: 700;
+}
+
+#aviso-nivel[hidden] {
+    display: none;
+}
+
+.resumo-busca {
+    display: block;
+    margin: 0 0 8px;
+    color: #77717d;
+}
+
 .lista-sugestoes {
     display: grid;
     gap: 12px;
@@ -254,7 +377,11 @@
 
 <script>
 const C = {{ cj|safe }};
+const NIVEIS = {{ niveis_json|safe }};
 
+const fmt = v => String(v).replace('.', ',');
+
+/* Cliente: preenche o contato ao escolher um nome já cadastrado */
 const nome = document.getElementById('nome');
 
 if (nome) {
@@ -267,6 +394,85 @@ if (nome) {
     });
 }
 
+/* Passo 1: níveis disponíveis e duração estimada pelo procedimento + nível */
+const selServico = document.getElementById('servico');
+const campoDuracao = document.getElementById('duracao');
+const dica = document.getElementById('dica-duracao');
+const aviso = document.getElementById('aviso-nivel');
+const cartoes = document.querySelectorAll('.nivel');
+
+function nivelMarcado() {
+    const r = document.querySelector('input[name="nivel"]:checked');
+    return r ? r.value : '1';
+}
+
+function atualizarNiveis(recalcular) {
+    const tabela = NIVEIS[selServico.value] || null;
+
+    cartoes.forEach(c => {
+        const h = tabela ? tabela[c.dataset.nivel] : undefined;
+        const bloqueado = !!tabela && (h === null || h === undefined);
+
+        c.classList.toggle('bloqueado', bloqueado);
+        c.querySelector('input').disabled = bloqueado;
+        c.querySelector('[data-h]').textContent =
+            !tabela ? '' : (bloqueado ? 'Indisponível' : fmt(h) + ' h');
+    });
+
+    /* Se o nível marcado ficou bloqueado, passa para o disponível mais próximo abaixo dele */
+    const marcado = document.querySelector('input[name="nivel"]:checked');
+    if (!marcado || marcado.disabled) {
+        let alvo = null;
+
+        cartoes.forEach(c => {
+            const r = c.querySelector('input');
+            if (r.disabled) return;
+            if (!alvo || (marcado && Number(r.value) < Number(marcado.value))) alvo = r;
+        });
+
+        if (marcado) marcado.checked = false;
+        if (alvo) alvo.checked = true;
+    }
+
+    /* Aviso dos níveis bloqueados */
+    const bloqueados = tabela
+        ? ['1', '2', '3', '4'].filter(n => tabela[n] === null || tabela[n] === undefined)
+        : [];
+
+    if (bloqueados.length === 1 && bloqueados[0] === '4') {
+        aviso.textContent = 'Nível 4 (3D) bloqueado para este procedimento: a estrutura da unha natural não suporta 3D.';
+        aviso.hidden = false;
+    } else if (bloqueados.length) {
+        aviso.textContent = 'Níveis bloqueados para este procedimento: ' + bloqueados.join(', ') + '.';
+        aviso.hidden = false;
+    } else {
+        aviso.hidden = true;
+    }
+
+    /* Duração estimada (o campo continua editável) */
+    const estimada = tabela ? tabela[nivelMarcado()] : null;
+
+    if (estimada !== null && estimada !== undefined) {
+        if (recalcular || campoDuracao.value === '') {
+            campoDuracao.value = estimada;
+        }
+
+        const ajustada = parseFloat(campoDuracao.value.replace(',', '.')) !== estimada;
+        dica.textContent = 'Estimativa automática: ' + fmt(estimada) + ' h'
+            + (ajustada ? ' (ajustada manualmente)' : '');
+    } else {
+        dica.textContent = '';
+    }
+}
+
+selServico.addEventListener('change', () => atualizarNiveis(true));
+document.querySelectorAll('input[name="nivel"]').forEach(r =>
+    r.addEventListener('change', () => atualizarNiveis(true))
+);
+campoDuracao.addEventListener('input', () => atualizarNiveis(false));
+atualizarNiveis(false);
+
+/* Passo 2: escolha do horário sugerido */
 document.querySelectorAll('input[name="opcao"]').forEach(opcao => {
 
     opcao.addEventListener('change', () => {
