@@ -234,7 +234,7 @@ def fim(a):
 
 # ---------- DASHBOARD ----------
 
-@app.route("/dashboard")
+@app.route("/")
 def dashboard():
     d = db()
     hoje = date.today()
@@ -297,8 +297,8 @@ def dashboard():
         total_manutencoes=0,
         horarios_sugeridos=[]
     )
-# ---------- INÍCIO ----------
-@app.route("/")
+# ---------- AGENDA ----------
+@app.route("//agenda")
 def inicio():
     off = int(request.args.get("s", 0))
     ini = date.today() - timedelta(days=date.today().weekday()) + timedelta(weeks=off)
