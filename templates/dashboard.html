@@ -229,18 +229,40 @@
         </div>
 
         <div class="dash-card">
-            <span class="dash-stat-label">Agenda de hoje</span>
-            <div class="dash-stat-number">{{ total_hoje|default(0) }}</div>
-            <span class="dash-stat-detail">Atendimentos programados para hoje</span>
+            <span class="dash-stat-label">Horas trabalhadas nesta semana</span>
+            <div class="dash-stat-number">{{ horas_semana|default(0)|h_br }}h</div>
+            <span class="dash-stat-detail">Horas de atendimentos concluídos</span>
         </div>
     </div>
+    <div class="passo">
+        <span class="n">2</span>Rotina e descanso
+    </div>
 
+    <section class="card" aria-labelledby="s-rotina">
+        <b id="s-rotina">Semana de trabalho</b>
+
+        <div class="faixa" role="list">
+            {% for d in rotina_semana %}
+                <div role="listitem" class="{{ 'dom' if d.dia == 'Dom' }}">
+                    <span>{{ d.dia }}</span>
+                    <small>{{ d.informacao }}</small>
+                </div>
+            {% endfor %}
+        </div>
+
+        <small>
+            Horários ocupados conforme os agendamentos da semana atual.
+            O domingo é sempre dia de descanso.
+        </small>
+    </section>
     <h3 class="dash-section-title">Acompanhamento da agenda</h3>
 
     <div class="dash-grid">
         <section class="dash-card">
             <h3 class="dash-panel-title">Agenda de hoje</h3>
-            <p class="dash-panel-subtitle">Confira os próximos atendimentos do dia.</p>
+            <p class="dash-panel-subtitle">
+                {{ total_hoje|default(0) }} atendimento(s) programado(s) para hoje.
+                Confira os próximos atendimentos do dia.</p>
 
             {% if agenda_hoje %}
                 {% for item in agenda_hoje %}

@@ -235,12 +235,14 @@ def fim(a):
 # ---------- DASHBOARD ----------
 
 @app.route("/")
+
 def dashboard():
     d = db()
     hoje = date.today()
 
     # Primeiro e último dia do mês atual
     primeiro_dia = hoje.replace(day=1)
+
     if hoje.month == 12:
         proximo_mes = date(hoje.year + 1, 1, 1)
     else:
@@ -262,14 +264,24 @@ def dashboard():
         AND data >= ?
     """, (hoje.isoformat(),)).fetchone()
 
-    # 3. Atendimentos programados para hoje
+    # 3. Horas trabalhadas na semana (somente atendimentos concluídos)
+    inicio_semana = hoje - timedelta(days=hoje.weekday())
+    fim_semana = inicio_semana + timedelta(days=6)
+
+    horas_semana = d.execute("""
+        SELECT COALESCE(SUM(horas), 0) AS total
+        FROM agendamentos
+        WHERE status = 'concluido'
+        AND data BETWEEN ? AND ?
+    """, (inicio_semana.isoformat(), fim_semana.isoformat())).fetchone()
+
+    # Quantidade de atendimentos programados para hoje
     total_hoje = d.execute("""
         SELECT COUNT(*) AS total
         FROM agendamentos
         WHERE data = ?
         AND COALESCE(status, 'agendado') != 'cancelado'
     """, (hoje.isoformat(),)).fetchone()
-
     # 4. Lista de atendimentos de hoje
     agenda_hoje = d.execute("""
         SELECT
@@ -285,20 +297,156 @@ def dashboard():
         ORDER BY a.hora
     """, (hoje.isoformat(),)).fetchall()
 
+        # Rotina e descanso: horários ocupados na semana atual
+    inicio_semana = hoje - timedelta(days=hoje.weekday())
+
+    dias_rotina = [
+        ("Seg", 0),
+        ("Ter", 1),
+        ("Qua", 2),
+        ("Qui", 3),
+        ("Sex", 4),
+        ("Sáb", 5),
+        ("Dom", 6)
+    ]
+
+    # Busca os agendamentos da semana, exceto os cancelados
+    agendamentos_semana = d.execute("""
+        SELECT data, hora, horas
+        FROM agendamentos
+        WHERE data >= ? AND data <= ?
+        AND COALESCE(status, 'agendado') != 'cancelado'
+        ORDER BY data, hora
+    """, (
+        inicio_semana.isoformat(),
+        (inicio_semana + timedelta(days=6)).isoformat()
+    )).fetchall()
+
+    # Organiza os horários por dia
+    horarios_por_dia = {}
+
+    for ag in agendamentos_semana:
+        data_ag = date.fromisoformat(ag["data"])
+        dia_numero = data_ag.weekday()
+
+        # Domingo permanece como dia de descanso
+        if dia_numero == 6:
+            continue
+
+        hora_inicio = datetime.strptime(ag["hora"][:5], "%H:%M")
+        duracao_minutos = round(float(ag["horas"] or 0) * 60)
+        hora_fim = hora_inicio + timedelta(minutes=duracao_minutos)
+
+        horarios_por_dia.setdefault(dia_numero, []).append(
+            (hora_inicio, hora_fim)
+        )
+
+    # Monta a informação que será exibida em cada dia
+    rotina_semana = []
+
+    for nome_dia, numero_dia in dias_rotina:
+
+        if numero_dia == 6:
+            informacao = "Descanso"
+
+        else:
+            intervalos = horarios_por_dia.get(numero_dia, [])
+
+            if not intervalos:
+                informacao = "Sem agenda"
+
+            else:
+                # Junta atendimentos consecutivos ou sobrepostos
+                intervalos.sort(key=lambda x: x[0])
+                intervalos_unidos = []
+
+                for inicio, fim in intervalos:
+                    if intervalos_unidos and inicio <= intervalos_unidos[-1][1]:
+                        ultimo_inicio, ultimo_fim = intervalos_unidos[-1]
+                        intervalos_unidos[-1] = (
+                            ultimo_inicio,
+                            max(ultimo_fim, fim)
+                        )
+                    else:
+                        intervalos_unidos.append((inicio, fim))
+
+                informacao = " | ".join(
+                    f"{inicio.strftime('%H:%M')}–{fim.strftime('%H:%M')}"
+                    for inicio, fim in intervalos_unidos
+                )
+
+        rotina_semana.append({
+            "dia": nome_dia,
+            "informacao": informacao
+        })
+    # 5. Analisar o histórico geral para recomendar
+    # um dia de produção de conteúdo na semana atual
+    cfg = ler_config()
+
+    historico = d.execute("""
+        SELECT data, SUM(horas) AS horas
+        FROM agendamentos
+        WHERE COALESCE(status, 'agendado') != 'cancelado'
+        GROUP BY data
+    """).fetchall()
+
+    # Agrupar as horas ocupadas por dia da semana
+    cargas = {i: [] for i in range(7)}
+
+    for ag in historico:
+        data_obj = date.fromisoformat(ag["data"])
+        cargas[data_obj.weekday()].append(
+            float(ag["horas"] or 0)
+        )
+
+    dias_configurados = cfg["dias_funcionamento"]
+
+    dias_validos = [
+        i for i in range(7)
+        if DIAS[i] in dias_configurados and cargas[i]
+    ]
+
+    if dias_validos:
+        # Calcular a média de horas ocupadas
+        medias = {
+            i: sum(cargas[i]) / len(cargas[i])
+            for i in dias_validos
+        }
+
+        # Identificar o dia com menor média
+        melhor_dia = min(medias, key=medias.get)
+
+        # Encontrar a data desse dia na semana atual
+        inicio_semana = hoje - timedelta(days=hoje.weekday())
+        data_conteudo = inicio_semana + timedelta(days=melhor_dia)
+
+        dia_conteudo = (
+            f"{DIAS[melhor_dia]} ({data_conteudo:%d/%m}) "
+            f"é o dia recomendado para produção de conteúdo "
+            f"nesta semana, com média de "
+            f"{medias[melhor_dia]:.1f} horas ocupadas."
+        )
+
+    else:
+        dia_conteudo = (
+            "Ainda não há histórico suficiente para recomendar "
+            "um dia de produção de conteúdo."
+        )
+
     return render_template(
         "dashboard.html",
         concluidos_mes=concluidos["total"],
         futuros=futuros["total"],
+        horas_semana=horas_semana["total"],
         total_hoje=total_hoje["total"],
         agenda_hoje=agenda_hoje,
-
-        # Elementos provisórios, até implementarmos os alertas e o SAD
-        dia_conteudo="Aguardando análise da agenda.",
+        rotina_semana=rotina_semana,
+        dia_conteudo=dia_conteudo,
         total_manutencoes=0,
         horarios_sugeridos=[]
     )
 # ---------- AGENDA ----------
-@app.route("//agenda")
+@app.route("/agenda")
 def inicio():
     off = int(request.args.get("s", 0))
     ini = date.today() - timedelta(days=date.today().weekday()) + timedelta(weeks=off)
@@ -1074,7 +1222,6 @@ def validar_horario_manual(d, data_txt, hora_txt, duracao_h, excluir_id=None):
         if inicio < a_fim and fim_ > a_ini:
             return (f"Esse horário conflita com outro atendimento "
                     f"({formatar_horario(a_ini)} às {formatar_horario(a_fim)})."), []
-
     cfg = ler_config()
     avisos = []
 
