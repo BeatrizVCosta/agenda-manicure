@@ -3,7 +3,6 @@
 
 {% macro data_br(iso) %}{{ iso[8:10] }}/{{ iso[5:7] }}/{{ iso[0:4] }}{% endmacro %}
 
-{# Cartão de uma sugestão do AHP: pontuação, justificativa e critérios #}
 {% macro cartao(s, i) %}
 <label class="opcao-horario"
        data-resumo="{{ s.dia }}, {{ data_br(s.data) }} · {{ s.hora }} – {{ s.fim }}">
@@ -19,7 +18,7 @@
     <div class="pontuacao">{{ "%.2f"|format(s.pontuacao) }}</div>
 
     <strong>{{ s.dia }}</strong>
-    <span class="detalhe">{{ data_br(s.data) }}</span>
+    <span class="detalhe">{{ data_br(s.data) }}{% if s.flex_aplicada %} · Flexibilização no dia{% endif %}</span>
 
     <ul class="motivos">
         {% for m in s.justificativas %}<li>{{ m }}</li>{% endfor %}
@@ -44,10 +43,10 @@
 <div class="card">
     <b>{{ r.ag.cliente }}</b> · {{ r.ag.servico }}<br>
     <small>
-        Atual: {{ r.ag.data|dia_br }}, {{ r.ag.hora }} – {{ r.ag|fim }} ({{ r.atual|h_br }} h)
+        Atual: {{ r.ag.data|dia_br }}, {{ r.ag.hora }} – {{ r.ag|fim }} ({{ r.atual|h_br }})
     </small><br>
     <small>
-        Nova duração: <b>{{ r.nova|h_br }} h</b>{% if r.nivel %} · Nível {{ r.nivel }}{% endif %}
+        Nova duração: <b>{{ r.nova|h_br }}</b>{% if r.nivel %} · Nível {{ r.nivel }}{% endif %}
     </small>
 </div>
 
@@ -157,7 +156,7 @@
         </div>
 
         <small>
-            Só é impedido se houver conflito com outro atendimento. Domingo, horário fora do
+            Só é impedido se houver conflito com outro atendimento. Dia de folga, horário fora do
             expediente ou almoço geram apenas um aviso: a decisão é sua.
         </small>
 
@@ -173,12 +172,11 @@
 
 <h2>Novo agendamento</h2>
 
-<!-- PASSO 1: PROCEDIMENTO, NÍVEL, DURAÇÃO, PERÍODO E PREFERÊNCIA DA CLIENTE -->
 <div class="passo">
     <span class="n">1</span> Procedimento e nível
 </div>
 
-<form class="card" method="get" action="{{ url_for('agendar') }}">
+<form class="card" method="get" action="{{ url_for('agendar') }}" id="form-busca">
 
     <label for="servico">Procedimento</label>
 
@@ -230,7 +228,10 @@
         required
         value="{{ '%g'|format(duracao) if duracao else '' }}"
     >
-    <small id="dica-duracao"></small>
+    <div class="visor-duracao" id="visor-duracao">
+        <span>Duração:</span>
+        <strong id="duracao-hmm">{{ (duracao or 0)|h_br }}</strong>
+    </div>
 
     <label for="semana">Semana do atendimento</label>
 
@@ -261,10 +262,9 @@
             {% for n, nome in dias_cliente %}
             <label class="chip">
                 <input type="checkbox" name="dias" value="{{ n }}" {% if n in dias_sel %}checked{% endif %}>
-                {{ nome[:3] }}
+                {{ nome[:3] }}{% if nome in dias_folga %} · folga{% endif %}
             </label>
             {% endfor %}
-            <span class="chip descanso" title="Domingo é dia de descanso">Dom · descanso</span>
         </div>
 
         <div class="chips">
@@ -278,13 +278,55 @@
 
         <small>
             Dias e turno que a cliente prefere. Eles aumentam a pontuação dos horários
-            que combinam, mas não eliminam as outras boas opções.
+            que combinam, mas não eliminam as outras boas opções. Dias marcados como folga
+            não entram nas sugestões automáticas.
         </small>
     </fieldset>
 
+    {% if ultrapassa_turno or flex.get("tipo") in ("trabalho", "almoco") %}
+    <div class="flex-box">
+        <div class="aviso-turno" role="status">
+            <strong>Atenção:</strong>
+            {{ motivo_ultrapassagem or "Este atendimento pode ultrapassar o turno, pegar o horário de almoço ou exceder o expediente padrão." }}
+            Selecione o tipo de flexibilização para simular os dias no AHP (aplicado apenas no dia da opção que você confirmar).
+        </div>
+
+        <label for="flex_tipo">Tipo de flexibilização</label>
+        <select id="flex_tipo" name="flex_tipo">
+            <option value="" {% if not flex.get("tipo") %}selected{% endif %}>Selecione uma flexibilização</option>
+            <option value="trabalho" {% if flex.get("tipo") == "trabalho" %}selected{% endif %}>Flexibilização de horário de trabalho</option>
+            <option value="almoco" {% if flex.get("tipo") == "almoco" %}selected{% endif %}>Flexibilização de horário de almoço</option>
+        </select>
+
+        <div class="grid" id="campos-flex-trabalho" hidden>
+            <div>
+                <label for="flex_inicio">Início do trabalho</label>
+                <input type="time" id="flex_inicio" name="flex_inicio" value="{{ flex.get('hora_inicio', '') }}" disabled>
+            </div>
+            <div>
+                <label for="flex_fim">Fim do trabalho</label>
+                <input type="time" id="flex_fim" name="flex_fim" value="{{ flex.get('hora_fim', '') }}" disabled>
+            </div>
+        </div>
+
+        <div class="grid" id="campos-flex-almoco" hidden>
+            <div>
+                <label for="flex_almoco_inicio">Início do almoço</label>
+                <input type="time" id="flex_almoco_inicio" name="flex_almoco_inicio" value="{{ flex.get('almoco_inicio', '') }}" disabled>
+            </div>
+            <div>
+                <label for="flex_almoco_fim">Fim do almoço</label>
+                <input type="time" id="flex_almoco_fim" name="flex_almoco_fim" value="{{ flex.get('almoco_fim', '') }}" disabled>
+            </div>
+        </div>
+
+        <small id="aviso-flex" class="aviso-dom" role="status" hidden></small>
+    </div>
+    {% endif %}
+
     <small>
         A duração é calculada pelo procedimento e pelo nível, e você pode ajustá-la.
-        O domingo nunca é sugerido. O horário final segue o combinado com a cliente.
+        O horário final segue o combinado com a cliente.
     </small>
 
     <button type="submit" class="btn grande">
@@ -301,7 +343,12 @@
 </div>
 
 <small class="resumo-busca">
-    {{ servico_sel.nome }} · Nível {{ nivel }} · {{ duracao|h_br }} h · {{ rotulo_periodo }}
+    {{ servico_sel.nome }} · Nível {{ nivel }} · {{ duracao|h_br }} · {{ rotulo_periodo }}
+    {% if flex.get("tipo") == "trabalho" %}
+    <br>Simulando flexibilização de horário de trabalho ({{ flex.get("hora_inicio") }} às {{ flex.get("hora_fim") }}) no dia escolhido ao confirmar
+    {% elif flex.get("tipo") == "almoco" %}
+    <br>Simulando flexibilização de horário de almoço ({{ flex.get("almoco_inicio") }} às {{ flex.get("almoco_fim") }}) no dia escolhido ao confirmar
+    {% endif %}
     {% if dias_sel or turno != 'qualquer' %}
     <br>Preferência da cliente:
     {% for n, nome in dias_cliente if n in dias_sel %}{{ nome[:3] }}{{ ', ' if not loop.last }}{% endfor %}
@@ -333,12 +380,18 @@
     <input type="hidden" name="de" value="{{ de }}">
     <input type="hidden" name="ate" value="{{ ate }}">
     {% for n in dias_sel %}<input type="hidden" name="dias" value="{{ n }}">{% endfor %}
+    {% if flex.get("tipo") in ("trabalho", "almoco") %}
+    <input type="hidden" name="flex_tipo" value="{{ flex.get('tipo', '') }}">
+    <input type="hidden" name="flex_inicio" value="{{ flex.get('hora_inicio', '') }}">
+    <input type="hidden" name="flex_fim" value="{{ flex.get('hora_fim', '') }}">
+    <input type="hidden" name="flex_almoco_inicio" value="{{ flex.get('almoco_inicio', '') }}">
+    <input type="hidden" name="flex_almoco_fim" value="{{ flex.get('almoco_fim', '') }}">
+    {% endif %}
 
     <div class="lista-sugestoes">
 
         {% for s in sugestoes %}{{ cartao(s, loop.index) }}{% endfor %}
 
-        <!-- Ajustar: outro dia e horário, escolhidos pela profissional -->
         <label class="opcao-horario" data-resumo="Ajuste manual">
 
             <div class="opcao-topo">
@@ -448,8 +501,8 @@
 <div class="painel-vazio">
     <div class="vazio">
         Não foram encontrados horários disponíveis para este procedimento
-        em {{ rotulo_periodo }}. Experimente outra semana ou faixa de datas, ajuste a duração ou
-        reduza as preferências.
+        em {{ rotulo_periodo }}. Experimente outra semana ou faixa de datas, ajuste a duração,
+        reduza as preferências ou aplique uma flexibilização no AHP.
     </div>
 </div>
 
@@ -517,6 +570,44 @@
     font-weight: 700;
 }
 
+.visor-duracao {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 12px;
+    padding: 7px 12px;
+    border-radius: 9px;
+    background: #f8f6fa;
+    border: 1px solid #e7e1ec;
+    font-size: 13px;
+    color: #55505b;
+}
+
+.visor-duracao strong {
+    font-size: 15px;
+    color: #513e5d;
+    font-variant-numeric: tabular-nums;
+}
+
+.flex-box {
+    margin: 14px 0 8px;
+    padding: 12px 14px;
+    border: 1px solid #dfd5e6;
+    border-radius: 11px;
+    background: #fbf9fc;
+}
+
+.aviso-turno {
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: #f6eff9;
+    border-left: 3px solid #80658f;
+    font-size: 13px;
+    line-height: 1.45;
+    color: #463a4e;
+}
+
 .chips {
     display: flex;
     flex-wrap: wrap;
@@ -552,15 +643,14 @@
     outline-offset: 2px;
 }
 
-.chip.descanso {
-    opacity: .55;
-    cursor: not-allowed;
-    background: #f4f2f4;
-}
-
+.grid[hidden],
+#campos-flex-trabalho[hidden],
+#campos-flex-almoco[hidden],
 #aviso-nivel[hidden],
-#aviso-manual[hidden] {
-    display: none;
+#aviso-manual[hidden],
+#aviso-flex[hidden],
+[data-hidden="true"] {
+    display: none !important;
 }
 
 .resumo-busca {
@@ -654,26 +744,31 @@
 <script>
 const C = {{ cj|safe }};
 const NIVEIS = {{ niveis_json|safe }};
+const DIAS_FOLGA = {{ dias_folga|tojson }};
+const NOMES_DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
 
-const fmt = v => String(v).replace('.', ',');
+function fmtHMM(horas) {
+    const num = Number(horas);
+    if (!Number.isFinite(num) || num <= 0) return "0:00";
+    const totalMin = Math.round(num * 60);
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    return h + ":" + String(m).padStart(2, "0");
+}
 
-/* Cliente: preenche o contato ao escolher um nome já cadastrado */
 const nome = document.getElementById('nome');
-
 if (nome) {
     nome.addEventListener('input', e => {
         const cliente = C.find(x => x.nome === e.target.value);
-
         if (cliente) {
             document.getElementById('contato').value = cliente.contato;
         }
     });
 }
 
-/* Passo 1: níveis disponíveis e duração estimada pelo procedimento + nível */
 const selServico = document.getElementById('servico');
 const campoDuracao = document.getElementById('duracao');
-const dica = document.getElementById('dica-duracao');
+const duracaoHmm = document.getElementById('duracao-hmm');
 const aviso = document.getElementById('aviso-nivel');
 const cartoes = document.querySelectorAll('.nivel');
 
@@ -692,25 +787,21 @@ function atualizarNiveis(recalcular) {
         c.classList.toggle('bloqueado', bloqueado);
         c.querySelector('input').disabled = bloqueado;
         c.querySelector('[data-h]').textContent =
-            !tabela ? '' : (bloqueado ? 'Indisponível' : fmt(h) + ' h');
+            !tabela ? '' : (bloqueado ? 'Indisponível' : fmtHMM(h));
     });
 
-    /* Se o nível marcado ficou bloqueado, passa para o disponível mais próximo abaixo dele */
     const marcado = document.querySelector('input[name="nivel"]:checked');
     if (!marcado || marcado.disabled) {
         let alvo = null;
-
         cartoes.forEach(c => {
             const r = c.querySelector('input');
             if (r.disabled) return;
             if (!alvo || (marcado && Number(r.value) < Number(marcado.value))) alvo = r;
         });
-
         if (marcado) marcado.checked = false;
         if (alvo) alvo.checked = true;
     }
 
-    /* Aviso dos níveis bloqueados */
     const bloqueados = tabela
         ? ['1', '2', '3', '4'].filter(n => tabela[n] === null || tabela[n] === undefined)
         : [];
@@ -725,19 +816,17 @@ function atualizarNiveis(recalcular) {
         aviso.hidden = true;
     }
 
-    /* Duração estimada (o campo continua editável) */
     const estimada = tabela ? tabela[nivelMarcado()] : null;
+    const atualNum = parseFloat((campoDuracao.value || '').replace(',', '.'));
 
     if (estimada !== null && estimada !== undefined) {
         if (recalcular || campoDuracao.value === '') {
             campoDuracao.value = estimada;
         }
-
-        const ajustada = parseFloat(campoDuracao.value.replace(',', '.')) !== estimada;
-        dica.textContent = 'Estimativa automática: ' + fmt(estimada) + ' h'
-            + (ajustada ? ' (ajustada manualmente)' : '');
+        const valorAtual = Number.isFinite(atualNum) ? atualNum : estimada;
+        duracaoHmm.textContent = fmtHMM(recalcular ? estimada : valorAtual);
     } else {
-        dica.textContent = '';
+        duracaoHmm.textContent = fmtHMM(atualNum);
     }
 }
 
@@ -748,7 +837,111 @@ document.querySelectorAll('input[name="nivel"]').forEach(r =>
 campoDuracao.addEventListener('input', () => atualizarNiveis(false));
 atualizarNiveis(false);
 
-/* Passo 2: aceitar uma sugestão ou ajustar manualmente */
+const formBusca = document.getElementById('form-busca');
+const flexTipo = document.getElementById('flex_tipo');
+const camposFlexTrabalho = document.getElementById('campos-flex-trabalho');
+const camposFlexAlmoco = document.getElementById('campos-flex-almoco');
+const flexInicio = document.getElementById('flex_inicio');
+const flexFim = document.getElementById('flex_fim');
+const flexAlmocoInicio = document.getElementById('flex_almoco_inicio');
+const flexAlmocoFim = document.getElementById('flex_almoco_fim');
+const avisoFlex = document.getElementById('aviso-flex');
+
+function horaParaMinutos(valor) {
+    if (!valor || !valor.includes(':')) return null;
+    const [h, m] = valor.split(':').map(Number);
+    if (!Number.isInteger(h) || !Number.isInteger(m)) return null;
+    return h * 60 + m;
+}
+
+function validarIntervaloFlex(msgFimMaior) {
+    if (!flexTipo || !avisoFlex) return true;
+    const tipo = flexTipo.value;
+    avisoFlex.textContent = '';
+    avisoFlex.hidden = true;
+    if (flexFim) flexFim.setCustomValidity('');
+    if (flexAlmocoFim) flexAlmocoFim.setCustomValidity('');
+
+    if (tipo === 'trabalho') {
+        const ini = horaParaMinutos(flexInicio ? flexInicio.value : '');
+        const fim = horaParaMinutos(flexFim ? flexFim.value : '');
+        if (ini !== null && fim !== null && fim <= ini) {
+            flexFim.setCustomValidity(msgFimMaior);
+            avisoFlex.textContent = msgFimMaior;
+            avisoFlex.hidden = false;
+            return false;
+        }
+    } else if (tipo === 'almoco') {
+        const ini = horaParaMinutos(flexAlmocoInicio ? flexAlmocoInicio.value : '');
+        const fim = horaParaMinutos(flexAlmocoFim ? flexAlmocoFim.value : '');
+        if (ini !== null && fim !== null && fim <= ini) {
+            flexAlmocoFim.setCustomValidity(msgFimMaior);
+            avisoFlex.textContent = msgFimMaior;
+            avisoFlex.hidden = false;
+            return false;
+        }
+    }
+    return true;
+}
+
+function atualizarCamposFlex() {
+    if (!flexTipo) return;
+    const tipo = flexTipo.value;
+    const isTrabalho = tipo === 'trabalho';
+    const isAlmoco = tipo === 'almoco';
+
+    if (camposFlexTrabalho) camposFlexTrabalho.hidden = !isTrabalho;
+    if (camposFlexAlmoco) camposFlexAlmoco.hidden = !isAlmoco;
+
+    if (flexInicio) {
+        flexInicio.disabled = !isTrabalho;
+        flexInicio.required = isTrabalho;
+    }
+    if (flexFim) {
+        flexFim.disabled = !isTrabalho;
+        flexFim.required = isTrabalho;
+    }
+    if (flexAlmocoInicio) {
+        flexAlmocoInicio.disabled = !isAlmoco;
+        flexAlmocoInicio.required = isAlmoco;
+    }
+    if (flexAlmocoFim) {
+        flexAlmocoFim.disabled = !isAlmoco;
+        flexAlmocoFim.required = isAlmoco;
+    }
+
+    validarIntervaloFlex(
+        isAlmoco
+            ? 'O horário de fim do almoço deve ser superior ao de início.'
+            : 'O horário de fim do trabalho deve ser superior ao de início.'
+    );
+}
+
+if (flexTipo) {
+    flexTipo.addEventListener('change', atualizarCamposFlex);
+    [flexInicio, flexFim].forEach(el => el && el.addEventListener('input', () =>
+        validarIntervaloFlex('O horário de fim do trabalho deve ser superior ao de início.')
+    ));
+    [flexAlmocoInicio, flexAlmocoFim].forEach(el => el && el.addEventListener('input', () =>
+        validarIntervaloFlex('O horário de fim do almoço deve ser superior ao de início.')
+    ));
+    atualizarCamposFlex();
+}
+
+if (formBusca) {
+    formBusca.addEventListener('submit', e => {
+        if (!flexTipo || !flexTipo.value) return;
+        const msg = flexTipo.value === 'almoco'
+            ? 'O horário de fim do almoço deve ser superior ao de início.'
+            : 'O horário de fim do trabalho deve ser superior ao de início.';
+        if (!validarIntervaloFlex(msg)) {
+            e.preventDefault();
+            const alvo = flexTipo.value === 'almoco' ? flexAlmocoFim : flexFim;
+            if (alvo) alvo.reportValidity();
+        }
+    });
+}
+
 const botaoConfirmar = document.getElementById('btn-confirmar');
 const resumoEscolha = document.getElementById('resumo-escolha');
 const dataManual = document.getElementById('data_manual');
@@ -762,20 +955,21 @@ function atualizarEscolha() {
     if (!marcada) return;
 
     const manual = marcada.value === 'manual';
-
-    /* No ajuste manual, data e horário passam a ser obrigatórios */
     dataManual.required = manual;
     horaManual.required = manual;
 
     if (manual) {
         const completo = dataManual.value && horaManual.value;
-        const domingo = dataManual.value
-            && new Date(dataManual.value + 'T12:00:00').getDay() === 0;
+        const idxDia = dataManual.value
+            ? ((new Date(dataManual.value + 'T12:00:00').getDay() + 6) % 7)
+            : -1;
+        const nomeDia = idxDia >= 0 ? NOMES_DIAS[idxDia] : '';
+        const emFolga = nomeDia && DIAS_FOLGA.includes(nomeDia);
 
-        avisoManual.textContent = domingo
-            ? 'Domingo é dia de descanso. Você pode manter o horário por decisão sua.'
+        avisoManual.textContent = emFolga
+            ? nomeDia + ' está configurado como dia de folga. Você pode manter o horário por decisão sua.'
             : '';
-        avisoManual.hidden = !domingo;
+        avisoManual.hidden = !emFolga;
 
         resumoEscolha.textContent = completo
             ? 'Ajuste manual: ' + dataManual.value.split('-').reverse().join('/') + ' às ' + horaManual.value

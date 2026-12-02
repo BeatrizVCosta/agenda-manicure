@@ -1,6 +1,20 @@
-{% extends "base.html" %}{% from "_sad.html" import fase, decisao %}{% block c %}
+{% extends "base.html" %}
+{% from "_sad.html" import fase, decisao %}
+{% block c %}
 <a class="btn grande" href="/agendar">Novo agendamento</a>
-<div class="row sp"><a class="btn mini cinza" href="/?s={{off-1}}" aria-label="Semana anterior"><svg class="ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a><b>{{ini.strftime('%d/%m')}} – {{f.strftime('%d/%m')}}</b><a class="btn mini cinza" href="/?s={{off+1}}" aria-label="Próxima semana"><svg class="ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></div>
+<div class="row sp">
+  <a class="btn mini cinza" href="/agenda?s={{off-1}}" aria-label="Semana anterior">
+    <svg class="ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </a>
+  <b>{{ini.strftime('%d/%m')}} – {{f.strftime('%d/%m')}}</b>
+  <a class="btn mini cinza" href="/agenda?s={{off+1}}" aria-label="Próxima semana">
+    <svg class="ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </a>
+</div>
 
 <section class="card painel" aria-labelledby="sad-resumo">
   <div class="row sp"><b id="sad-resumo">Apoio à decisão da semana</b>{{ fase() }}</div>
@@ -9,32 +23,65 @@
     <div><small>Gravação de conteúdo</small><div class="vazio">A definir</div></div>
     <div><small>Conteúdo sazonal</small><div class="vazio">Nenhum</div></div>
   </div>
-  <small>Esta agenda é só da rotina de trabalho. O domingo é dia de descanso e a gravação de conteúdo nunca cai nele.</small>
+  <small>Esta agenda é só da rotina de trabalho. Os dias de folga configurados ficam fora das sugestões automáticas.</small>
   {{ decisao() }}
   <a href="/sad">Abrir apoio à decisão</a>
 </section>
-{% for d,lista in dias.items() %}{% set dom = d|eh_domingo %}<div class="dia {{'hoje' if d==hoje}} {{'domingo' if dom}}">{{ d|dia_br }}{{' • hoje' if d==hoje}}{% if dom %} <span class="tag descanso">Descanso</span>{% endif %}</div>
-{% if dom and lista %}<small class="aviso-dom">Há atendimento em dia de descanso. A decisão de manter é sua.</small>{% endif %}
-{% if not lista %}<div class="zero">{{'Dia de descanso' if dom else 'Sem atendimentos'}}</div>{% endif %}
-{% for a in lista %}<div class="card"><div class="row sp"><b>{{a.hora}} – {{a|fim}}</b><span class="tag {{a.status}}">{{a.status}}</span></div>
-<div>{{a.cliente}} · <a href="https://wa.me/55{{a.contato|replace(' ','')|replace('-','')|replace('(','')|replace(')','')}}">{{a.contato}}</a></div>
-<div>{{a.servico}}{% if a.nivel %} · Nível {{a.nivel}}{% endif %} · {{ (a.horas or 0)|h_br }} h · {{a.preco|brl}}</div>
-<div class="row" style="margin-top:8px">
-{% for st,lb in [('concluido','Concluir'),('cancelado','Cancelar'),('agendado','Reabrir')] if st!=a.status %}
-<form method="post" action="/status/{{a.id}}/{{st}}"><button class="btn mini {{'cinza' if st!='concluido'}}">{{lb}}</button></form>{% endfor %}
-<a class="btn mini" href="/agendar?cliente={{a.cliente_id}}&servico={{a.servico_id}}">Remarcar</a></div>
-{% if a.status == 'agendado' %}{% set nv = a|niveis_horas %}
-<details class="ref"><summary>Reajustar duração</summary>
-<form method="get" action="/agendamento/{{a.id}}/reajustar" class="reajuste-form">
-<small>Se a duração aumentar (por exemplo, uma referência mais detalhada), o sistema tenta primeiro acomodá-la no mesmo dia, sem conflito. Se não couber, sugere outros horários pelo AHP. Você decide se aceita, ajusta ou ignora.</small>
-<label>Nível de complexidade (opcional)</label>
-<select name="nivel"><option value="" data-h="">Manter o nível atual</option>{% for n in [1, 2, 3, 4] %}<option value="{{n}}" data-h="{{ nv[n] if nv[n] else '' }}" {{ 'disabled' if not nv[n] }}>Nível {{n}}{{ (' — ' ~ (nv[n]|h_br) ~ ' h') if nv[n] else ' (bloqueado)' }}</option>{% endfor %}</select>
-<label>Nova duração (horas)</label>
-<input name="duracao" type="number" step="any" min="0.25" max="12" required value="{{ '%g'|format(a.horas or 0) }}">
-<br><button class="btn mini">Ver opções de horário</button>
-</form></details>{% endif %}</div>{% endfor %}{% endfor %}
+
+{% set nomes_semana = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"] %}
+{% for d,lista in dias.items() %}
+  {% set dt = d[:4]|int %}
+  {% set eh_folga = nomes_semana[ (d[8:10]|int + (2 if d[5:7]|int in [1,2] else 0)) % 7 ] in (dias_folga or []) %}
+  {% set dom = d|eh_domingo %}
+  {% set dia_descanso = (d|dia_br).split(',')[0] in (dias_folga or []) %}
+  <div class="dia {{'hoje' if d==hoje}} {{'domingo' if dia_descanso}}">
+    {{ d|dia_br }}{{' • hoje' if d==hoje}}{% if dia_descanso %} <span class="tag descanso">Folga</span>{% endif %}
+  </div>
+  {% if dia_descanso and lista %}
+    <small class="aviso-dom">Há atendimento em dia de folga. A decisão de manter é sua.</small>
+  {% endif %}
+  {% if not lista %}
+    <div class="zero">{{'Dia de folga' if dia_descanso else 'Sem atendimentos'}}</div>
+  {% endif %}
+  {% for a in lista %}
+    <div class="card">
+      <div class="row sp"><b>{{a.hora}} – {{a|fim}}</b><span class="tag {{a.status}}">{{a.status}}</span></div>
+      <div>{{a.cliente}} · <a href="https://wa.me/55{{a.contato|replace(' ','')|replace('-','')|replace('(','')|replace(')','')}}">{{a.contato}}</a></div>
+      <div>{{a.servico}}{% if a.nivel %} · Nível {{a.nivel}}{% endif %} · {{ (a.horas or 0)|h_br }} · {{a.preco|brl}}</div>
+      <div class="row" style="margin-top:8px">
+        {% for st,lb in [('concluido','Concluir'),('cancelado','Cancelar'),('agendado','Reabrir')] if st!=a.status %}
+          <form method="post" action="/status/{{a.id}}/{{st}}">
+            <button class="btn mini {{'cinza' if st!='concluido'}}">{{lb}}</button>
+          </form>
+        {% endfor %}
+        <a class="btn mini" href="/agendar?cliente={{a.cliente_id}}&servico={{a.servico_id}}">Remarcar</a>
+      </div>
+      {% if a.status == 'agendado' %}
+        {% set nv = a|niveis_horas %}
+        <details class="ref">
+          <summary>Reajustar duração</summary>
+          <form method="get" action="/agendamento/{{a.id}}/reajustar" class="reajuste-form">
+            <small>Se a duração aumentar (por exemplo, uma referência mais detalhada), o sistema tenta primeiro acomodá-la no mesmo dia, sem conflito. Se não couber, sugere outros horários pelo AHP. Você decide se aceita, ajusta ou ignora.</small>
+            <label>Nível de complexidade (opcional)</label>
+            <select name="nivel">
+              <option value="" data-h="">Manter o nível atual</option>
+              {% for n in [1, 2, 3, 4] %}
+                <option value="{{n}}" data-h="{{ nv[n] if nv[n] else '' }}" {{ 'disabled' if not nv[n] }}>
+                  Nível {{n}}{{ (' — ' ~ (nv[n]|h_br)) if nv[n] else ' (bloqueado)' }}
+                </option>
+              {% endfor %}
+            </select>
+            <label>Nova duração (horas)</label>
+            <input name="duracao" type="number" step="any" min="0.25" max="12" required value="{{ '%g'|format(a.horas or 0) }}">
+            <br><button class="btn mini">Ver opções de horário</button>
+          </form>
+        </details>
+      {% endif %}
+    </div>
+  {% endfor %}
+{% endfor %}
+
 <script>
-/* Reajuste: ao escolher um nível, preenche a duração com a estimativa dele (continua editável) */
 document.querySelectorAll('.reajuste-form').forEach(form => {
     const nivel = form.querySelector('select[name="nivel"]');
     const duracao = form.querySelector('input[name="duracao"]');
@@ -44,4 +91,5 @@ document.querySelectorAll('.reajuste-form').forEach(form => {
         if (horas) duracao.value = horas;
     });
 });
-</script>{% endblock %}
+</script>
+{% endblock %}

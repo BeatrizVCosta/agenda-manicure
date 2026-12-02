@@ -2,8 +2,6 @@
 {% block c %}
 
 <style>
-    /* ===== ESTILO GERAL ===== */
-
     .config-container {
         max-width: 850px;
         margin: 25px auto;
@@ -25,8 +23,6 @@
         margin-bottom: 22px;
     }
 
-    /* ===== CARDS ===== */
-
     .config-section {
         background: #ffffff;
         padding: 26px;
@@ -46,8 +42,6 @@
     .config-section > .config-description {
         margin-bottom: 22px;
     }
-
-    /* ===== CAMPOS ===== */
 
     .campo {
         margin-bottom: 18px;
@@ -85,11 +79,9 @@
         box-shadow: 0 0 0 3px rgba(161, 139, 158, 0.12);
     }
 
-    /* ===== CHECKBOXES ===== */
-
     .dias-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
         gap: 10px;
     }
 
@@ -117,15 +109,7 @@
         background: #f3edf2;
         border-color: #a18b9e;
         color: #5c4558;
-    }
-
-    .dia-item.dia-descanso,
-    .dia-item.dia-descanso:hover {
-        background: #efedf0;
-        border-color: #ece8ed;
-        border-style: dashed;
-        color: #8a858f;
-        cursor: not-allowed;
+        font-weight: 600;
     }
 
     .check-label {
@@ -179,8 +163,6 @@
         transform: rotate(45deg);
     }
 
-    /* ===== CRITÉRIOS DO AHP (EXPLICAÇÃO) ===== */
-
     .criterios-ahp {
         margin: 0 0 18px;
         padding: 0;
@@ -198,8 +180,6 @@
         line-height: 1.55;
         color: #55505b;
     }
-
-    /* ===== COMPARAÇÕES AHP ===== */
 
     .comparacao {
         padding: 20px 0;
@@ -288,8 +268,6 @@
         margin-top: 14px;
     }
 
-    /* ===== BOTÃO ===== */
-
     .btn-salvar {
         display: inline-flex;
         align-items: center;
@@ -310,8 +288,6 @@
         transform: translateY(-1px);
         box-shadow: 0 4px 10px rgba(50, 35, 50, 0.13);
     }
-
-    /* ===== RESULTADO AHP ===== */
 
     .resultado-ahp {
         background: #faf8fa;
@@ -375,8 +351,6 @@
         color: #956c3f;
     }
 
-    /* ===== RESPONSIVIDADE ===== */
-
     @media (max-width: 600px) {
         .config-container {
             margin-top: 15px;
@@ -404,9 +378,7 @@
             width: 100%;
         }
     }
-
 </style>
-
 
 <div class="config-container">
 
@@ -421,13 +393,14 @@
     <form method="POST">
 
         <!-- HORÁRIO DE FUNCIONAMENTO -->
-
         <section class="config-section">
 
             <h2>Horário de funcionamento</h2>
 
             <p class="config-description">
                 Defina o horário de início e encerramento dos seus atendimentos.
+                Em atendimentos longos que ultrapassarem o turno, você também poderá
+                fazer ajustes pontuais apenas em um dia específico na tela de agendamento.
             </p>
 
             <div class="campos-horario">
@@ -460,9 +433,7 @@
 
         </section>
 
-
         <!-- INTERVALO DE ALMOÇO -->
-
         <section class="config-section">
 
             <h2>Intervalo de almoço</h2>
@@ -513,27 +484,19 @@
 
         </section>
 
-
-        <!-- DIAS DE ATENDIMENTO -->
-
+        <!-- DIAS DE FOLGA -->
         <section class="config-section">
 
-            <h2>Dias de atendimento</h2>
+            <h2>Dias de folga na semana</h2>
 
             <p class="config-description">
-                Selecione os dias da semana em que você realiza atendimentos.
-                O domingo é dia de descanso: nunca recebe atendimentos nem gravação
-                de conteúdo nas recomendações automáticas.
+                Selecione os dias da semana que serão de folga. O domingo vem
+                pré-selecionado por padrão, mas você pode alterar para qualquer dia
+                ou marcar mais de um dia de folga na semana. Os dias marcados como
+                folga não entram nas sugestões automáticas.
             </p>
 
-            {% set dias = [
-                "Segunda",
-                "Terça",
-                "Quarta",
-                "Quinta",
-                "Sexta",
-                "Sábado"
-            ] %}
+            <input type="hidden" name="dias_folga_enviado" value="1">
 
             <div class="dias-grid">
 
@@ -543,9 +506,9 @@
 
                         <input
                             type="checkbox"
-                            name="dias_funcionamento"
+                            name="dias_folga"
                             value="{{ dia }}"
-                            {% if dia in cfg.dias_funcionamento %}checked{% endif %}
+                            {% if dia in cfg.dias_folga %}checked{% endif %}
                         >
 
                         {{ dia }}
@@ -554,17 +517,11 @@
 
                 {% endfor %}
 
-                <div class="dia-item dia-descanso" aria-disabled="true">
-                    Domingo · descanso
-                </div>
-
             </div>
 
         </section>
 
-
         <!-- PREFERÊNCIAS AHP -->
-
         <section class="config-section">
 
             <h2>Preferências de agendamento</h2>
@@ -584,8 +541,8 @@
                 <li>
                     <b>Equilíbrio da jornada / dia vazio para conteúdo:</b> evita
                     sobrecarregar um dia e preserva o dia de menor movimento da
-                    semana para criar conteúdo, nunca no domingo. Na criação de
-                    conteúdo, o critério prefere justamente esse dia mais vazio.
+                    semana para criar conteúdo. Na criação de conteúdo, o critério
+                    prefere justamente esse dia mais vazio.
                 </li>
                 <li>
                     <b>Aderência à preferência da cliente:</b> favorece os dias e
@@ -605,9 +562,6 @@
                 "1/7": 3,
                 "1/9": 4
             } %}
-
-
-            <!-- COMPARAÇÃO 1 -->
 
             <div class="comparacao">
 
@@ -642,9 +596,6 @@
 
             </div>
 
-
-            <!-- COMPARAÇÃO 2 -->
-
             <div class="comparacao">
 
                 <div class="comparacao-titulo">
@@ -677,9 +628,6 @@
                 <div class="slider-valor" id="valor-c13"></div>
 
             </div>
-
-
-            <!-- COMPARAÇÃO 3 -->
 
             <div class="comparacao">
 
@@ -716,15 +664,11 @@
 
         </section>
 
-
         <button type="submit" class="btn-salvar">
             Salvar configurações
         </button>
 
     </form>
-
-
-    <!-- RESULTADO DA ANÁLISE AHP -->
 
     {% if resultado %}
 
@@ -787,7 +731,6 @@
     {% endif %}
 
 </div>
-
 
 <script>
 
