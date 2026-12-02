@@ -187,7 +187,6 @@ def init_db():
             "c12": "1",
             "c13": "1",
             "c23": "1",
-            "turno_preferido": "ambos",
         }
         for chave, valor in PADROES_CONFIG.items():
             c.execute("INSERT INTO config(chave, valor) VALUES(?, ?) ON CONFLICT(chave) DO NOTHING",
@@ -237,7 +236,8 @@ def inicio():
     off = int(request.args.get("s", 0))
     ini = date.today() - timedelta(days=date.today().weekday()) + timedelta(weeks=off)
     f = ini + timedelta(days=6)
-    rows = db().execute("""SELECT a.*, c.nome AS cliente, c.contato, s.nome AS servico FROM agendamentos a
+    rows = db().execute("""SELECT a.*, c.nome AS cliente, c.contato, s.nome AS servico,
+        s.horas_n1, s.horas_n2, s.horas_n3, s.horas_n4 FROM agendamentos a
         JOIN clientes c ON c.id=a.cliente_id JOIN servicos s ON s.id=a.servico_id
         WHERE a.data BETWEEN ? AND ? ORDER BY a.data, a.hora""", (ini.isoformat(), f.isoformat())).fetchall()
     dias = {}
@@ -332,16 +332,16 @@ def ler_config():
         "c12": "1",
         "c13": "1",
         "c23": "1",
-        "turno_preferido": "ambos",
     }
     padroes.update(valores)
 
     try:
-        padroes["dias_funcionamento"] = json.loads(
-            padroes["dias_funcionamento"]
-        )
+        dias = json.loads(padroes["dias_funcionamento"])
     except (TypeError, json.JSONDecodeError):
-        padroes["dias_funcionamento"] = []
+        dias = []
+
+    # O domingo é dia de descanso: nunca entra nos dias de atendimento
+    padroes["dias_funcionamento"] = [d for d in dias if d != "Domingo"]
 
     return padroes
 
@@ -353,17 +353,22 @@ def valor_saaty(valor):
         return float(numerador) / float(denominador)
     return float(valor)
 
+# Os 3 critérios do AHP. Os nomes são as chaves das comparações e aparecem na tela de configurações.
+CRITERIO_OCIOSIDADE = "Redução do tempo ocioso"
+CRITERIO_EQUILIBRIO = "Equilíbrio da jornada / dia vazio para conteúdo"
+CRITERIO_PREFERENCIA = "Aderência à preferência da cliente"
+
 def calcular_ahp(c12, c13, c23):
 
     comparacoes = {
-        ("Redução do tempo ocioso",
-         "Equilíbrio da jornada"): valor_saaty(c12),
+        (CRITERIO_OCIOSIDADE,
+         CRITERIO_EQUILIBRIO): valor_saaty(c12),
 
-        ("Redução do tempo ocioso",
-         "Preferência por períodos do dia"): valor_saaty(c13),
+        (CRITERIO_OCIOSIDADE,
+         CRITERIO_PREFERENCIA): valor_saaty(c13),
 
-        ("Equilíbrio da jornada",
-         "Preferência por períodos do dia"): valor_saaty(c23)
+        (CRITERIO_EQUILIBRIO,
+         CRITERIO_PREFERENCIA): valor_saaty(c23)
     }
 
     resultado = ahpy.Compare(
@@ -398,7 +403,23 @@ def intervalo_semana(semana=0):
     segunda = hoje - timedelta(days=hoje.weekday()) + timedelta(weeks=semana)
     return max(hoje, segunda), segunda + timedelta(days=6)
 
-def buscar_horarios_disponiveis(servico_id, duracao_horas=None, semana=0):
+def agendamentos_do_periodo(d, inicio, fim_, excluir_id=None):
+    """Atendimentos não cancelados do período. excluir_id deixa de fora um atendimento (usado no reajuste)."""
+    sql = """
+        SELECT id, data, hora, horas
+        FROM agendamentos
+        WHERE data BETWEEN ? AND ?
+        AND COALESCE(status, 'agendado') != 'cancelado'
+    """
+    params = [inicio.isoformat(), fim_.isoformat()]
+    if excluir_id is not None:
+        sql += " AND id != ?"
+        params.append(excluir_id)
+    return d.execute(sql + " ORDER BY data, hora", tuple(params)).fetchall()
+
+def buscar_horarios_disponiveis(servico_id, duracao_horas=None, periodo=None, excluir_id=None):
+    """Horários livres (de 30 em 30 min) no período. Sem período, usa a semana atual.
+    O domingo é dia de descanso e nunca entra nas recomendações automáticas."""
     d = db()
     cfg = ler_config()
 
@@ -431,18 +452,12 @@ def buscar_horarios_disponiveis(servico_id, duracao_horas=None, semana=0):
         inicio_almoco = minutos_horario(cfg["almoco_inicio"])
         fim_almoco = minutos_horario(cfg["almoco_fim"])
 
-    # Período: a semana escolhida (a atual começa hoje) até domingo
+    # Período: a semana ou a faixa de datas escolhida (começando, no máximo, hoje)
     hoje = date.today()
-    inicio_busca, domingo = intervalo_semana(semana)
+    inicio_busca, fim_busca = periodo or intervalo_semana(0)
 
     # Busca os agendamentos existentes no período
-    agendamentos = d.execute("""
-        SELECT data, hora, horas
-        FROM agendamentos
-        WHERE data BETWEEN ? AND ?
-        AND COALESCE(status, 'agendado') != 'cancelado'
-        ORDER BY data, hora
-    """, (inicio_busca.isoformat(), domingo.isoformat())).fetchall()
+    agendamentos = agendamentos_do_periodo(d, inicio_busca, fim_busca, excluir_id)
 
     # Organiza os agendamentos por data
     ocupados = {}
@@ -459,11 +474,15 @@ def buscar_horarios_disponiveis(servico_id, duracao_horas=None, semana=0):
 
     sugestoes = []
 
-    # Percorre os dias restantes da semana
-    for deslocamento in range((domingo - inicio_busca).days + 1):
+    # Percorre os dias do período
+    for deslocamento in range((fim_busca - inicio_busca).days + 1):
 
         dia = inicio_busca + timedelta(days=deslocamento)
         nome_dia = DIAS_CONFIG[dia.weekday()]
+
+        # Domingo é descanso, mesmo que conste nas configurações antigas
+        if dia.weekday() == 6:
+            continue
 
         # Ignora dias em que não há atendimento
         if nome_dia not in dias_funcionamento:
@@ -528,8 +547,65 @@ def buscar_horarios_disponiveis(servico_id, duracao_horas=None, semana=0):
 
     return sugestoes
 
-def classificar_horarios(sugestoes, semana=0):
-    """Classifica os horários disponíveis usando os pesos do AHP."""
+# ---------- PREFERÊNCIA DA CLIENTE E CLASSIFICAÇÃO ----------
+TURNOS = {"manha": "Manhã", "tarde": "Tarde", "qualquer": "Qualquer horário"}
+DIAS_CLIENTE = list(enumerate(DIAS[:6]))  # (0, "Segunda") ... (5, "Sábado"); o domingo não é oferecido
+
+def eh_servico_conteudo(servico):
+    """Criação de conteúdo não é atendimento a cliente: o melhor dia é o mais vazio da semana."""
+    nome = ((servico["nome"] if servico else "") or "").casefold()
+    return "conteúdo" in nome or "conteudo" in nome
+
+def duracao_texto(minutos):
+    h, m = divmod(int(round(minutos)), 60)
+    if h and m:
+        return f"{h}h{m:02d}"
+    return f"{h}h" if h else f"{m} min"
+
+def turno_do_horario(inicio, cfg):
+    """Manhã até o início do almoço (ou 12h, sem almoço); tarde depois disso."""
+    limite = minutos_horario(cfg["almoco_inicio"]) if cfg["almoco_ativo"] == "1" else 12 * 60
+    return "manha" if inicio < limite else "tarde"
+
+def avaliar_preferencia(dia_semana, turno, dias_pref, turno_pref):
+    """Aderência (0 a 1) à preferência da cliente. Sem preferência informada, todos os horários valem 1."""
+    partes, motivos = [], []
+
+    if dias_pref:
+        ok = dia_semana in dias_pref
+        partes.append(1.0 if ok else 0.0)
+        motivos.append("Dia preferido pela cliente" if ok else "Fora dos dias preferidos pela cliente")
+
+    if turno_pref != "qualquer":
+        ok = turno == turno_pref
+        partes.append(1.0 if ok else 0.0)
+        motivos.append("Dentro do turno preferido" if ok else "Fora do turno preferido")
+
+    if not partes:
+        return 1.0, ["Sem preferência informada pela cliente"]
+
+    return sum(partes) / len(partes), motivos
+
+def dias_de_conteudo(inicio, fim_, agenda, dias_funcionamento):
+    """Dia de menor movimento de cada semana do período, candidato à criação de conteúdo.
+    Considera só os dias de atendimento (nunca domingo) e escolhe o de menos horas já agendadas;
+    em caso de empate, o primeiro da semana. Devolve {segunda-feira: data ISO}."""
+    por_semana = {}
+    dia = inicio
+    while dia <= fim_:
+        if dia.weekday() != 6 and DIAS[dia.weekday()] in dias_funcionamento:
+            por_semana.setdefault(dia - timedelta(days=dia.weekday()), []).append(dia.isoformat())
+        dia += timedelta(days=1)
+
+    return {
+        segunda: min(datas, key=lambda x: (sum(a["horas"] for a in agenda.get(x, [])), x))
+        for segunda, datas in por_semana.items()
+    }
+
+def classificar_horarios(sugestoes, periodo=None, preferencias=None, servico=None, excluir_id=None):
+    """Classifica os horários disponíveis pelos 3 critérios do AHP e devolve as 3 melhores opções,
+    cada uma com pontuação e justificativa. Nenhuma opção é descartada pela preferência da cliente:
+    ela só pesa na pontuação. A decisão final é sempre da profissional."""
 
     if not sugestoes:
         return []
@@ -537,36 +613,28 @@ def classificar_horarios(sugestoes, semana=0):
     d = db()
     cfg = ler_config()
 
-    # Calcula os pesos dos três critérios configurados
-    resultado_ahp = calcular_ahp(
-        cfg["c12"],
-        cfg["c13"],
-        cfg["c23"]
-    )
+    # Pesos dos três critérios configurados
+    pesos = calcular_ahp(cfg["c12"], cfg["c13"], cfg["c23"])["pesos"]
 
-    pesos = resultado_ahp["pesos"]
+    peso_ociosidade = pesos[CRITERIO_OCIOSIDADE]
+    peso_equilibrio = pesos[CRITERIO_EQUILIBRIO]
+    peso_preferencia = pesos[CRITERIO_PREFERENCIA]
 
-    peso_ociosidade = pesos["Redução do tempo ocioso"]
-    peso_equilibrio = pesos["Equilíbrio da jornada"]
-    peso_turno = pesos["Preferência por períodos do dia"]
+    # Preferência da cliente (dias da semana 0-5 e turno)
+    preferencias = preferencias or {}
+    dias_pref = set(preferencias.get("dias") or [])
+    turno_pref = preferencias.get("turno")
+    if turno_pref not in TURNOS:
+        turno_pref = "qualquer"
 
     inicio_expediente = minutos_horario(cfg["hora_inicio"])
     fim_expediente = minutos_horario(cfg["hora_fim"])
 
-    # Busca os atendimentos existentes na semana escolhida
-    inicio_busca, domingo = intervalo_semana(semana)
-
-    agendamentos = d.execute("""
-        SELECT data, hora, horas
-        FROM agendamentos
-        WHERE data BETWEEN ? AND ?
-        AND COALESCE(status, 'agendado') != 'cancelado'
-        ORDER BY data, hora
-    """, (inicio_busca.isoformat(), domingo.isoformat())).fetchall()
-
+    # Atendimentos existentes no período
+    inicio_busca, fim_busca = periodo or intervalo_semana(0)
     agenda = {}
 
-    for ag in agendamentos:
+    for ag in agendamentos_do_periodo(d, inicio_busca, fim_busca, excluir_id):
         inicio = minutos_horario(ag["hora"])
         fim = inicio + round(float(ag["horas"] or 0) * 60)
 
@@ -576,71 +644,53 @@ def classificar_horarios(sugestoes, semana=0):
             "horas": float(ag["horas"] or 0)
         })
 
+    conteudo = eh_servico_conteudo(servico)
+    dia_conteudo = dias_de_conteudo(inicio_busca, fim_busca, agenda, cfg["dias_funcionamento"])
+
     avaliacoes = []
 
     for sugestao in sugestoes:
         data_sugestao = sugestao["data"]
+        dia_data = date.fromisoformat(data_sugestao)
         inicio = minutos_horario(sugestao["hora"])
         fim = minutos_horario(sugestao["fim"])
 
         atendimentos = agenda.get(data_sugestao, [])
 
-        # Identifica o atendimento anterior e o próximo
-        anteriores = [
-            a for a in atendimentos if a["fim"] <= inicio
-        ]
+        # Atendimento anterior e próximo no mesmo dia
+        anteriores = [a for a in atendimentos if a["fim"] <= inicio]
+        posteriores = [a for a in atendimentos if a["inicio"] >= fim]
 
-        posteriores = [
-            a for a in atendimentos if a["inicio"] >= fim
-        ]
-
-        fim_anterior = (
-            max(a["fim"] for a in anteriores)
-            if anteriores else inicio_expediente
-        )
-
-        inicio_posterior = (
-            min(a["inicio"] for a in posteriores)
-            if posteriores else fim_expediente
-        )
+        fim_anterior = max(a["fim"] for a in anteriores) if anteriores else inicio_expediente
+        inicio_posterior = min(a["inicio"] for a in posteriores) if posteriores else fim_expediente
 
         intervalo_antes = max(0, inicio - fim_anterior)
         intervalo_depois = max(0, inicio_posterior - fim)
 
         # Maior intervalo ocioso próximo ao encaixe
-        maior_intervalo = max(
-            intervalo_antes,
-            intervalo_depois
-        )
+        maior_intervalo = max(intervalo_antes, intervalo_depois)
 
         # Carga de trabalho já existente no dia
         carga_dia = sum(a["horas"] for a in atendimentos)
 
-        # Verifica o turno preferido
-        limite_turno = (
-            minutos_horario(cfg["almoco_inicio"])
-            if cfg["almoco_ativo"] == "1"
-            else 12 * 60
+        # Aderência à preferência da cliente
+        nota_pref, motivos_pref = avaliar_preferencia(
+            dia_data.weekday(), turno_do_horario(inicio, cfg), dias_pref, turno_pref
         )
 
-        turno = "manha" if inicio < limite_turno else "tarde"
-
-        if cfg["turno_preferido"] == "ambos":
-            nota_turno = 1
-        elif turno == cfg["turno_preferido"]:
-            nota_turno = 1
-        else:
-            nota_turno = 0
+        segunda = dia_data - timedelta(days=dia_data.weekday())
+        reserva_conteudo = (not conteudo) and dia_conteudo.get(segunda) == data_sugestao
 
         avaliacoes.append({
             **sugestao,
             "maior_intervalo": maior_intervalo,
             "carga_dia": carga_dia,
-            "nota_turno": nota_turno
+            "nota_preferencia": nota_pref,
+            "motivos_pref": motivos_pref,
+            "reserva_conteudo": reserva_conteudo
         })
 
-    # Normaliza critérios em uma escala de 0 a 1.
-    # Quanto menor o valor original, melhor a avaliação.
+    # Normaliza em uma escala de 0 a 1. Quanto menor o valor original, melhor a avaliação.
     def normalizar_menor(valores):
         menor = min(valores)
         maior = max(valores)
@@ -648,18 +698,23 @@ def classificar_horarios(sugestoes, semana=0):
         if maior == menor:
             return [1.0] * len(valores)
 
-        return [
-            (maior - valor) / (maior - menor)
-            for valor in valores
-        ]
+        return [(maior - valor) / (maior - menor) for valor in valores]
 
-    notas_ociosidade = normalizar_menor([
-        a["maior_intervalo"] for a in avaliacoes
-    ])
+    notas_ociosidade = normalizar_menor([a["maior_intervalo"] for a in avaliacoes])
 
-    notas_equilibrio = normalizar_menor([
-        a["carga_dia"] for a in avaliacoes
-    ])
+    # Equilíbrio da jornada / dia vazio para conteúdo:
+    # - atendimentos comuns: preferem dias menos carregados e evitam o dia mais vazio da semana,
+    #   que fica reservado para criar conteúdo (esse dia recebe nota 0, mas não é descartado);
+    # - criação de conteúdo: prefere justamente o dia mais vazio.
+    livres = [i for i, a in enumerate(avaliacoes) if not a["reserva_conteudo"]]
+
+    if livres and len(livres) < len(avaliacoes):
+        notas_livres = normalizar_menor([avaliacoes[i]["carga_dia"] for i in livres])
+        notas_equilibrio = [0.0] * len(avaliacoes)
+        for posicao, i in enumerate(livres):
+            notas_equilibrio[i] = notas_livres[posicao]
+    else:
+        notas_equilibrio = normalizar_menor([a["carga_dia"] for a in avaliacoes])
 
     # Combina as notas com os pesos AHP
     for i, avaliacao in enumerate(avaliacoes):
@@ -667,16 +722,40 @@ def classificar_horarios(sugestoes, semana=0):
         nota_final = (
             notas_ociosidade[i] * peso_ociosidade
             + notas_equilibrio[i] * peso_equilibrio
-            + avaliacao["nota_turno"] * peso_turno
+            + avaliacao["nota_preferencia"] * peso_preferencia
         )
 
         avaliacao["criterios"] = {
             "ociosidade": round(notas_ociosidade[i], 2),
             "equilibrio": round(notas_equilibrio[i], 2),
-            "turno": round(avaliacao["nota_turno"], 2)
+            "preferencia": round(avaliacao["nota_preferencia"], 2)
+        }
+
+        avaliacao["pesos"] = {
+            "ociosidade": round(peso_ociosidade, 2),
+            "equilibrio": round(peso_equilibrio, 2),
+            "preferencia": round(peso_preferencia, 2)
         }
 
         avaliacao["pontuacao"] = round(nota_final, 2)
+
+        # Justificativa em linguagem simples
+        motivos = []
+
+        if avaliacao["maior_intervalo"] == 0:
+            motivos.append("Não deixa intervalo ocioso antes ou depois")
+        else:
+            motivos.append(f"Maior intervalo livre ao redor: {duracao_texto(avaliacao['maior_intervalo'])}")
+
+        if avaliacao["reserva_conteudo"]:
+            motivos.append("Dia mais vazio da semana, reservado para criar conteúdo")
+        elif avaliacao["carga_dia"] == 0:
+            motivos.append("Dia ainda sem atendimentos")
+        else:
+            motivos.append(f"Dia com {duracao_texto(avaliacao['carga_dia'] * 60)} já agendadas")
+
+        motivos.extend(avaliacao["motivos_pref"])
+        avaliacao["justificativas"] = motivos
 
     # Ordena da maior para a menor pontuação
     avaliacoes.sort(
@@ -700,13 +779,11 @@ def configuracoes():
         almoco_fim = f.get("almoco_fim", "")
 
         # Recebe os dias enviados pelo HTML
+        # O domingo é dia de descanso e não pode ser marcado como dia de atendimento
         dias_selecionados = [
             dia for dia in DIAS_CONFIG
-            if dia in f.getlist("dias_funcionamento")
+            if dia != "Domingo" and dia in f.getlist("dias_funcionamento")
         ]
-
-        # Recebe o turno preferido
-        turno_preferido = f.get("turno_preferido", "ambos")
 
         try:
             inicio = datetime.strptime(hora_inicio, "%H:%M")
@@ -730,9 +807,6 @@ def configuracoes():
                         "O intervalo de almoço deve ficar dentro do expediente."
                     )
 
-            if turno_preferido not in ("manha", "tarde", "ambos"):
-                raise ValueError("Selecione uma preferência de turno válida.")
-
             c12 = f.get("c12", "1")
             c13 = f.get("c13", "1")
             c23 = f.get("c23", "1")
@@ -754,7 +828,6 @@ def configuracoes():
                 "c12": c12,
                 "c13": c13,
                 "c23": c23,
-                "turno_preferido": turno_preferido,
             }
 
             for chave, valor in dados.items():
@@ -821,11 +894,54 @@ def opcoes_semana():
         lista.append({"n": n, "rotulo": rotulo})
     return lista
 
+def offset_semana(data_iso):
+    """Quantas semanas a data está à frente da semana atual (negativo se já passou)."""
+    hoje = date.today()
+    dia = date.fromisoformat(data_iso)
+    return ((dia - timedelta(days=dia.weekday())) - (hoje - timedelta(days=hoje.weekday()))).days // 7
+
+def ler_faixa_datas(dados):
+    """Faixa de datas opcional (de/até). Devolve (inicio, fim, erro); sem datas, (None, None, None)."""
+    texto_de = (dados.get("de") or "").strip()
+    texto_ate = (dados.get("ate") or "").strip()
+
+    if not texto_de and not texto_ate:
+        return None, None, None
+
+    try:
+        de = date.fromisoformat(texto_de)
+        ate = date.fromisoformat(texto_ate)
+    except ValueError:
+        return None, None, "Informe as duas datas da faixa (de e até) ou deixe as duas em branco."
+
+    hoje = date.today()
+    if ate < de:
+        return None, None, "A data final da faixa deve ser igual ou depois da inicial."
+    if ate < hoje:
+        return None, None, "A faixa de datas já passou."
+    if (ate - de).days > 30:
+        return None, None, "A faixa de datas pode ter no máximo 31 dias."
+
+    return max(de, hoje), ate, None
+
 def ler_pedido_agendamento(d, dados, chave_servico):
-    """Lê e valida procedimento, nível, duração e semana (da URL ou do formulário).
+    """Lê e valida procedimento, nível, duração, período e preferências da cliente (URL ou formulário).
     Devolve (pedido, erro). A duração vem da tabela do nível, mas pode ser ajustada à mão."""
     semana = max(0, min(dados.get("semana", type=int) or 0, SEMANAS_A_FRENTE - 1))
-    pedido = {"servico": None, "nivel": 1, "duracao": None, "estimada": None, "semana": semana}
+    dias = sorted({n for n in dados.getlist("dias", type=int) if 0 <= n <= 5})  # domingo não é oferecido
+    turno = dados.get("turno") if dados.get("turno") in TURNOS else "qualquer"
+
+    pedido = {
+        "servico": None, "nivel": 1, "duracao": None, "estimada": None, "semana": semana,
+        "dias": dias, "turno": turno, "de": "", "ate": "",
+        "periodo": intervalo_semana(semana), "rotulo": opcoes_semana()[semana]["rotulo"],
+    }
+
+    # Faixa de datas: quando informada, substitui a semana escolhida
+    de, ate, erro_faixa = ler_faixa_datas(dados)
+    if de:
+        pedido.update(de=de.isoformat(), ate=ate.isoformat(), periodo=(de, ate),
+                      rotulo=f"{de:%d/%m} a {ate:%d/%m}")
 
     servico_id = dados.get(chave_servico, type=int)
     if not servico_id:
@@ -854,7 +970,61 @@ def ler_pedido_agendamento(d, dados, chave_servico):
         if duracao is None:
             return pedido, "Informe uma duração entre 0,25 e 12 horas."
     pedido.update(estimada=estimada, duracao=duracao)
+
+    if erro_faixa:
+        return pedido, erro_faixa
     return pedido, None
+
+def parametros_busca(pedido):
+    """Parâmetros da URL que repetem a busca (usados ao voltar para o passo 1 depois de um aviso)."""
+    return dict(
+        servico=pedido["servico"]["id"] if pedido["servico"] else None,
+        nivel=pedido["nivel"], duracao=pedido["duracao"], semana=pedido["semana"],
+        dias=pedido["dias"], turno=pedido["turno"],
+        de=pedido["de"] or None, ate=pedido["ate"] or None,
+    )
+
+def validar_horario_manual(d, data_txt, hora_txt, duracao_h, excluir_id=None):
+    """Valida um horário escolhido à mão. Só conflito com outro atendimento é impedimento;
+    domingo, dia/horário fora do expediente e almoço geram avisos, porque a decisão é da profissional.
+    Devolve (erro, avisos)."""
+    try:
+        dia = date.fromisoformat(data_txt)
+        inicio = minutos_horario(hora_txt)
+        if not 0 <= inicio < 24 * 60:
+            raise ValueError
+    except (TypeError, ValueError):
+        return "Informe uma data e um horário válidos para o ajuste manual.", []
+
+    if dia < date.today():
+        return "A data escolhida já passou.", []
+
+    fim_ = inicio + round(duracao_h * 60)
+
+    for ag in agendamentos_do_periodo(d, dia, dia, excluir_id):
+        a_ini = minutos_horario(ag["hora"])
+        a_fim = a_ini + round(float(ag["horas"] or 0) * 60)
+        if inicio < a_fim and fim_ > a_ini:
+            return (f"Esse horário conflita com outro atendimento "
+                    f"({formatar_horario(a_ini)} às {formatar_horario(a_fim)})."), []
+
+    cfg = ler_config()
+    avisos = []
+
+    if dia.weekday() == 6:
+        avisos.append("o domingo é dia de descanso")
+    elif DIAS[dia.weekday()] not in cfg["dias_funcionamento"]:
+        avisos.append("esse dia não está entre os dias de atendimento")
+
+    if inicio < minutos_horario(cfg["hora_inicio"]) or fim_ > minutos_horario(cfg["hora_fim"]):
+        avisos.append("o horário ultrapassa o expediente")
+
+    if (cfg["almoco_ativo"] == "1"
+            and inicio < minutos_horario(cfg["almoco_fim"])
+            and fim_ > minutos_horario(cfg["almoco_inicio"])):
+        avisos.append("o atendimento passa pelo intervalo de almoço")
+
+    return None, avisos
 
 @app.route("/agendar", methods=["GET", "POST"])
 def agendar():
@@ -863,31 +1033,44 @@ def agendar():
     if request.method == "POST":
         f = request.form
         pedido, erro = ler_pedido_agendamento(d, f, "servico_id")
-        servico, nivel, duracao, semana = (pedido[k] for k in ("servico", "nivel", "duracao", "semana"))
+        servico, nivel, duracao = pedido["servico"], pedido["nivel"], pedido["duracao"]
+        parametros = parametros_busca(pedido)
 
         if erro or not servico:
             flash(erro or "Selecione um procedimento válido.")
-            return redirect(url_for("agendar", servico=servico["id"] if servico else None,
-                                    nivel=nivel, semana=semana))
-
-        parametros = dict(servico=servico["id"], nivel=nivel, duracao=duracao, semana=semana)
-        data_escolhida = f.get("data")
-        hora_escolhida = f.get("hora")
-
-        # Atualiza as sugestões antes de confirmar
-        sugestoes = classificar_horarios(
-            buscar_horarios_disponiveis(servico["id"], duracao, semana), semana
-        )
-
-        horario_valido = any(
-            s["data"] == data_escolhida
-            and s["hora"] == hora_escolhida
-            for s in sugestoes
-        )
-
-        if not horario_valido:
-            flash("Esse horário não está mais entre as sugestões disponíveis. Escolha outra opção.")
             return redirect(url_for("agendar", **parametros))
+
+        preferencias = {"dias": pedido["dias"], "turno": pedido["turno"]}
+        opcao = f.get("opcao", "")
+        avisos = []
+
+        if opcao == "manual":
+            # Ajuste: a profissional escolheu outro dia/horário, fora das sugestões
+            data_escolhida = f.get("data_manual", "")
+            hora_escolhida = f.get("hora_manual", "")
+            erro_manual, avisos = validar_horario_manual(d, data_escolhida, hora_escolhida, duracao)
+
+            if erro_manual:
+                flash(erro_manual)
+                return redirect(url_for("agendar", **parametros))
+        else:
+            # Aceite: precisa ser uma das sugestões atuais
+            data_escolhida, _, hora_escolhida = opcao.partition("|")
+
+            sugestoes = classificar_horarios(
+                buscar_horarios_disponiveis(servico["id"], duracao, pedido["periodo"]),
+                pedido["periodo"], preferencias, servico
+            )
+
+            horario_valido = any(
+                s["data"] == data_escolhida
+                and s["hora"] == hora_escolhida
+                for s in sugestoes
+            )
+
+            if not horario_valido:
+                flash("Esse horário não está mais entre as sugestões disponíveis. Escolha outra opção.")
+                return redirect(url_for("agendar", **parametros))
 
         nome = f.get("nome", "").strip()
         contato = f.get("contato", "").strip()
@@ -934,7 +1117,9 @@ def agendar():
 
         d.commit()
         flash("Agendamento salvo com sucesso!")
-        return redirect(url_for("inicio", s=semana))  # abre a semana em que o atendimento foi marcado
+        if avisos:
+            flash("Atenção, por decisão sua: " + "; ".join(avisos) + ".")
+        return redirect(url_for("inicio", s=offset_semana(data_escolhida)))  # abre a semana do atendimento
 
     # Carrega clientes e serviços
     clientes = [
@@ -952,7 +1137,7 @@ def agendar():
         "SELECT * FROM servicos WHERE ativo=1 ORDER BY nome"
     ).fetchall()
 
-    # Procedimento, nível, duração e semana escolhidos
+    # Procedimento, nível, duração, período e preferências da cliente
     pedido, erro = ler_pedido_agendamento(d, request.args, "servico")
     if erro:
         flash(erro)
@@ -963,14 +1148,15 @@ def agendar():
 
     if buscou:
         sugestoes = classificar_horarios(
-            buscar_horarios_disponiveis(pedido["servico"]["id"], pedido["duracao"], pedido["semana"]),
-            pedido["semana"]
+            buscar_horarios_disponiveis(pedido["servico"]["id"], pedido["duracao"], pedido["periodo"]),
+            pedido["periodo"],
+            {"dias": pedido["dias"], "turno": pedido["turno"]},
+            pedido["servico"]
         )
-
-    semanas = opcoes_semana()
 
     return render_template(
         "agendar.html",
+        reajuste=None,
         clientes=clientes,
         cj=json.dumps(clientes),
         pre=pre,
@@ -979,14 +1165,205 @@ def agendar():
         nivel=pedido["nivel"],
         duracao=pedido["duracao"],
         semana=pedido["semana"],
-        rotulo_semana=semanas[pedido["semana"]]["rotulo"],
-        semanas=semanas,
+        de=pedido["de"],
+        ate=pedido["ate"],
+        dias_sel=pedido["dias"],
+        turno=pedido["turno"],
+        turnos=TURNOS,
+        dias_cliente=DIAS_CLIENTE,
+        rotulo_periodo=pedido["rotulo"],
+        semanas=opcoes_semana(),
         niveis=NIVEIS,
         niveis_json=json.dumps({str(s["id"]): niveis_servico(s) for s in servicos}),
         buscou=buscou,
         hoje=date.today().isoformat(),
         servicos=servicos,
         sugestoes=sugestoes
+    )
+
+# ---------- REAJUSTE DE DURAÇÃO ----------
+# Quando a duração de um atendimento aumenta (ex.: referência mais detalhada), primeiro tenta-se
+# acomodá-la no mesmo dia, sem conflito; só se não couber o AHP sugere horários alternativos.
+
+def ler_nova_duracao(servico, ag, dados):
+    """Nova duração (horas) e nível do reajuste. Vem digitada ou da tabela do nível escolhido."""
+    nivel = dados.get("nivel", type=int)
+    if nivel not in NIVEIS:
+        nivel = None
+
+    estimada = None
+    if nivel:
+        estimada = niveis_servico(servico)[nivel]
+        if estimada is None:
+            return None, nivel, f"O Nível {nivel} não está disponível para {servico['nome']}."
+
+    texto = (dados.get("duracao") or "").strip()
+    if texto:
+        nova = parse_horas(texto)
+        if nova is None:
+            return None, nivel, "Informe uma duração entre 0,25 e 12 horas."
+    elif estimada:
+        nova = estimada
+    else:
+        return None, nivel, "Informe a nova duração."
+
+    if abs(nova - float(ag["horas"] or 0)) < 1 / 120:  # menos de 30 segundos de diferença
+        return None, nivel, "A nova duração é igual à atual."
+
+    return nova, nivel, None
+
+def propostas_mesmo_dia(d, ag, duracao_h, cfg):
+    """Tenta acomodar a nova duração no mesmo dia, sem conflito com outros atendimentos, almoço ou expediente:
+    1) manter o início e estender o término; 2) manter o término e antecipar o início;
+    3) só se nenhum dos dois couber, antecipar o início e estender o término ao mesmo tempo.
+    Devolve (propostas, janela), com a janela livre ao redor do atendimento em minutos (ou None)."""
+    nova = round(duracao_h * 60)
+    ini_atual = minutos_horario(ag["hora"])
+    fim_atual = ini_atual + round(float(ag["horas"] or 0) * 60)
+
+    # Tudo que ocupa o dia, menos o próprio atendimento
+    blocos = []
+    for outro in agendamentos_do_periodo(d, date.fromisoformat(ag["data"]), date.fromisoformat(ag["data"]), ag["id"]):
+        o_ini = minutos_horario(outro["hora"])
+        blocos.append((o_ini, o_ini + round(float(outro["horas"] or 0) * 60)))
+    if cfg["almoco_ativo"] == "1":
+        blocos.append((minutos_horario(cfg["almoco_inicio"]), minutos_horario(cfg["almoco_fim"])))
+
+    # Janela livre que contém o atendimento atual
+    janela_ini = minutos_horario(cfg["hora_inicio"])
+    janela_fim = minutos_horario(cfg["hora_fim"])
+
+    for b_ini, b_fim in blocos:
+        if b_ini < fim_atual and b_fim > ini_atual:
+            return [], None  # dados incoerentes (ex.: almoço criado depois): deixa para o AHP
+        if b_fim <= ini_atual:
+            janela_ini = max(janela_ini, b_fim)
+        elif b_ini >= fim_atual:
+            janela_fim = min(janela_fim, b_ini)
+
+    if janela_ini > ini_atual or janela_fim < fim_atual:
+        return [], None  # atendimento fora do expediente atual
+
+    propostas = []
+
+    def adicionar(tipo, titulo, ini, fim_, detalhe):
+        propostas.append({
+            "tipo": tipo, "titulo": titulo, "data": ag["data"],
+            "hora": formatar_horario(ini), "fim": formatar_horario(fim_), "detalhe": detalhe,
+        })
+
+    if ini_atual + nova <= janela_fim:
+        adicionar("manter_inicio", "Manter o início",
+                  ini_atual, ini_atual + nova,
+                  f"Começa às {formatar_horario(ini_atual)}, como combinado. "
+                  f"O término vai de {formatar_horario(fim_atual)} para {formatar_horario(ini_atual + nova)}.")
+
+    if fim_atual - nova >= janela_ini:
+        adicionar("manter_termino", "Manter o término",
+                  fim_atual - nova, fim_atual,
+                  f"Termina às {formatar_horario(fim_atual)}, como combinado. "
+                  f"O início vai de {formatar_horario(ini_atual)} para {formatar_horario(fim_atual - nova)}.")
+
+    if not propostas and janela_fim - janela_ini >= nova:
+        adicionar("antecipar_e_estender", "Antecipar o início e estender o término",
+                  janela_fim - nova, janela_fim,
+                  f"Das {formatar_horario(janela_fim - nova)} às {formatar_horario(janela_fim)}: "
+                  f"aproveita todo o tempo livre antes do próximo compromisso.")
+
+    return propostas, (janela_ini, janela_fim)
+
+def alternativas_reajuste(d, ag, servico, duracao_h, periodo):
+    """Top 3 do AHP para remarcar o atendimento com a nova duração. Como a preferência da cliente não é
+    cadastrada, usa-se o dia e o turno do horário original (sem excluir as demais opções)."""
+    cfg = ler_config()
+    dia_original = date.fromisoformat(ag["data"]).weekday()
+    preferencias = {
+        "dias": [dia_original] if dia_original != 6 else [],
+        "turno": turno_do_horario(minutos_horario(ag["hora"]), cfg),
+    }
+    sugestoes = buscar_horarios_disponiveis(ag["servico_id"], duracao_h, periodo, excluir_id=ag["id"])
+    return classificar_horarios(sugestoes, periodo, preferencias, servico, excluir_id=ag["id"])
+
+@app.route("/agendamento/<int:i>/reajustar", methods=["GET", "POST"])
+def reajustar(i):
+    d = db()
+    ag = d.execute("""
+        SELECT a.*, c.nome AS cliente, s.nome AS servico
+        FROM agendamentos a
+        JOIN clientes c ON c.id=a.cliente_id
+        JOIN servicos s ON s.id=a.servico_id
+        WHERE a.id=?
+    """, (i,)).fetchone()
+
+    if not ag or ag["status"] != "agendado":
+        flash("Só é possível reajustar atendimentos com status agendado.")
+        return redirect(url_for("inicio"))
+
+    servico = d.execute("SELECT * FROM servicos WHERE id=?", (ag["servico_id"],)).fetchone()
+    dados = request.form if request.method == "POST" else request.args
+
+    nova, nivel, erro = ler_nova_duracao(servico, ag, dados)
+    if erro:
+        flash(erro)
+        return redirect(url_for("inicio", s=offset_semana(ag["data"])))
+
+    cfg = ler_config()
+    semana_inicial = max(0, min(offset_semana(ag["data"]), SEMANAS_A_FRENTE - 1))
+    semana = dados.get("semana", type=int)
+    semana = semana_inicial if semana is None else max(0, min(semana, SEMANAS_A_FRENTE - 1))
+    periodo = intervalo_semana(semana)
+    parametros = dict(nivel=nivel, duracao=nova, semana=semana)
+
+    if request.method == "POST":
+        f = request.form
+
+        if f.get("acao") == "manual":
+            # Ajuste: a profissional escolhe o dia e o horário
+            data_nova, hora_nova = f.get("data_manual", ""), f.get("hora_manual", "")
+            erro_manual, avisos = validar_horario_manual(d, data_nova, hora_nova, nova, excluir_id=i)
+            if erro_manual:
+                flash(erro_manual)
+                return redirect(url_for("reajustar", i=i, **parametros))
+        else:
+            # Aceite: precisa ser uma das opções atuais (mesmo dia ou AHP)
+            data_nova, _, hora_nova = f.get("opcao", "").partition("|")
+            avisos = []
+            validas = {(p["data"], p["hora"]) for p in propostas_mesmo_dia(d, ag, nova, cfg)[0]}
+            validas |= {(a["data"], a["hora"]) for a in alternativas_reajuste(d, ag, servico, nova, periodo)}
+            if (data_nova, hora_nova) not in validas:
+                flash("Essa opção não está mais disponível. Veja as opções novamente.")
+                return redirect(url_for("reajustar", i=i, **parametros))
+
+        d.execute("UPDATE agendamentos SET data=?, hora=?, horas=?, nivel=? WHERE id=?",
+                  (data_nova, hora_nova, nova, nivel or ag["nivel"], i))
+        d.commit()
+        flash("Atendimento reajustado. Combine o novo horário com a cliente.")
+        if avisos:
+            flash("Atenção, por decisão sua: " + "; ".join(avisos) + ".")
+        return redirect(url_for("inicio", s=offset_semana(data_nova)))
+
+    mesmo_dia, janela = propostas_mesmo_dia(d, ag, nova, cfg)
+    ver_alternativas = request.args.get("alternativas") == "1"
+    alternativas = []
+    if ver_alternativas or not mesmo_dia:
+        alternativas = alternativas_reajuste(d, ag, servico, nova, periodo)
+
+    if janela:
+        janela_txt = (f"Tempo livre neste dia ao redor do atendimento: {formatar_horario(janela[0])} às "
+                      f"{formatar_horario(janela[1])} ({duracao_texto(janela[1] - janela[0])}).")
+    else:
+        janela_txt = ""
+
+    return render_template(
+        "agendar.html",
+        reajuste=dict(
+            ag=ag, nova=nova, nivel=nivel, atual=float(ag["horas"] or 0),
+            mesmo_dia=mesmo_dia, alternativas=alternativas, mostrar_alternativas=bool(alternativas) or ver_alternativas,
+            janela_txt=janela_txt, semana=semana, rotulo_semana=opcoes_semana()[semana]["rotulo"],
+            voltar=url_for("inicio", s=offset_semana(ag["data"])),
+        ),
+        semanas=opcoes_semana(),
+        hoje=date.today().isoformat()
     )
 
 # ---------- FINANÇAS ----------

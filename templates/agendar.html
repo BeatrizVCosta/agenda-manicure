@@ -1,9 +1,179 @@
 {% extends "base.html" %}
 {% block c %}
 
+{% macro data_br(iso) %}{{ iso[8:10] }}/{{ iso[5:7] }}/{{ iso[0:4] }}{% endmacro %}
+
+{# Cartão de uma sugestão do AHP: pontuação, justificativa e critérios #}
+{% macro cartao(s, i) %}
+<label class="opcao-horario"
+       data-resumo="{{ s.dia }}, {{ data_br(s.data) }} · {{ s.hora }} – {{ s.fim }}">
+
+    <div class="opcao-topo">
+        <span>
+            <input type="radio" name="opcao" value="{{ s.data }}|{{ s.hora }}" required>
+            <strong>{{ s.hora }} – {{ s.fim }}</strong>
+        </span>
+        <span class="posicao">{{ i }}ª opção</span>
+    </div>
+
+    <div class="pontuacao">{{ "%.2f"|format(s.pontuacao) }}</div>
+
+    <strong>{{ s.dia }}</strong>
+    <span class="detalhe">{{ data_br(s.data) }}</span>
+
+    <ul class="motivos">
+        {% for m in s.justificativas %}<li>{{ m }}</li>{% endfor %}
+    </ul>
+
+    <div class="detalhe">
+        Ociosidade: {{ s.criterios.ociosidade }}
+        · Equilíbrio: {{ s.criterios.equilibrio }}
+        · Preferência: {{ s.criterios.preferencia }}
+    </div>
+
+</label>
+{% endmacro %}
+
+{% if reajuste %}
+{% set r = reajuste %}
+
+<!-- ===================== REAJUSTE DE DURAÇÃO ===================== -->
+
+<h2>Reajustar duração</h2>
+
+<div class="card">
+    <b>{{ r.ag.cliente }}</b> · {{ r.ag.servico }}<br>
+    <small>
+        Atual: {{ r.ag.data|dia_br }}, {{ r.ag.hora }} – {{ r.ag|fim }} ({{ r.atual|h_br }} h)
+    </small><br>
+    <small>
+        Nova duração: <b>{{ r.nova|h_br }} h</b>{% if r.nivel %} · Nível {{ r.nivel }}{% endif %}
+    </small>
+</div>
+
+<small class="resumo-busca">
+    O SAD apoia a decisão: você pode aceitar uma opção, ajustar o horário ou ignorar e manter
+    como está. Qualquer mudança segue o combinado com a cliente.
+</small>
+
+<div class="passo">
+    <span class="n">1</span> Opções no mesmo dia
+</div>
+
+{% if r.mesmo_dia or r.alternativas %}
+<form class="card" method="post" action="{{ url_for('reajustar', i=r.ag.id) }}">
+
+    <input type="hidden" name="acao" value="aceitar">
+    <input type="hidden" name="duracao" value="{{ '%g'|format(r.nova) }}">
+    <input type="hidden" name="nivel" value="{{ r.nivel or '' }}">
+    <input type="hidden" name="semana" value="{{ r.semana }}">
+
+    {% if r.mesmo_dia %}
+    <div class="lista-sugestoes">
+        {% for p in r.mesmo_dia %}
+        <label class="opcao-horario">
+            <div class="opcao-topo">
+                <span>
+                    <input type="radio" name="opcao" value="{{ p.data }}|{{ p.hora }}" required>
+                    <strong>{{ p.hora }} – {{ p.fim }}</strong>
+                </span>
+                <span class="posicao">{{ p.titulo }}</span>
+            </div>
+            <span class="detalhe">{{ p.detalhe }}</span>
+        </label>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="vazio">
+        A nova duração não cabe neste dia sem conflito.
+        {% if r.janela_txt %}{{ r.janela_txt }}{% endif %}
+        Veja as alternativas sugeridas pelo AHP.
+    </div>
+    {% endif %}
+
+    {% if r.alternativas %}
+    <div class="passo">
+        <span class="n">2</span> Alternativas pelo AHP · {{ r.rotulo_semana }}
+    </div>
+
+    <small class="resumo-busca">
+        Pesos dos critérios: ociosidade {{ (r.alternativas[0].pesos.ociosidade * 100)|round|int }}%
+        · equilíbrio {{ (r.alternativas[0].pesos.equilibrio * 100)|round|int }}%
+        · preferência {{ (r.alternativas[0].pesos.preferencia * 100)|round|int }}%.
+        A preferência considerada é o dia e o turno do horário original.
+    </small>
+
+    <div class="lista-sugestoes">
+        {% for s in r.alternativas %}{{ cartao(s, loop.index) }}{% endfor %}
+    </div>
+    {% endif %}
+
+    <button type="submit" class="btn grande">Aceitar opção selecionada</button>
+
+</form>
+{% else %}
+<div class="painel-vazio">
+    <div class="vazio">
+        Não há opções automáticas para esta duração em {{ r.rotulo_semana }}.
+        {% if r.janela_txt %}{{ r.janela_txt }}{% endif %}
+        Tente outra semana abaixo ou ajuste manualmente.
+    </div>
+</div>
+{% endif %}
+
+<form class="card" method="get" action="{{ url_for('reajustar', i=r.ag.id) }}">
+    <input type="hidden" name="duracao" value="{{ '%g'|format(r.nova) }}">
+    <input type="hidden" name="nivel" value="{{ r.nivel or '' }}">
+    <input type="hidden" name="alternativas" value="1">
+
+    <label for="semana-reajuste">Ver alternativas do AHP em outra semana</label>
+    <select name="semana" id="semana-reajuste">
+        {% for o in semanas %}
+        <option value="{{ o.n }}" {% if o.n == r.semana %}selected{% endif %}>{{ o.rotulo }}</option>
+        {% endfor %}
+    </select>
+
+    <button type="submit" class="btn cinza">Buscar alternativas</button>
+</form>
+
+<details class="card">
+    <summary>Ajustar manualmente</summary>
+
+    <form method="post" action="{{ url_for('reajustar', i=r.ag.id) }}">
+        <input type="hidden" name="acao" value="manual">
+        <input type="hidden" name="duracao" value="{{ '%g'|format(r.nova) }}">
+        <input type="hidden" name="nivel" value="{{ r.nivel or '' }}">
+        <input type="hidden" name="semana" value="{{ r.semana }}">
+
+        <div class="grid">
+            <div>
+                <label for="data_manual">Data</label>
+                <input type="date" id="data_manual" name="data_manual" min="{{ hoje }}" value="{{ r.ag.data }}" required>
+            </div>
+            <div>
+                <label for="hora_manual">Início</label>
+                <input type="time" id="hora_manual" name="hora_manual" value="{{ r.ag.hora }}" required>
+            </div>
+        </div>
+
+        <small>
+            Só é impedido se houver conflito com outro atendimento. Domingo, horário fora do
+            expediente ou almoço geram apenas um aviso: a decisão é sua.
+        </small>
+
+        <br><button type="submit" class="btn">Aplicar ajuste</button>
+    </form>
+</details>
+
+<a class="btn cinza grande" href="{{ r.voltar }}">Ignorar e manter como está</a>
+
+{% else %}
+
+<!-- ===================== NOVO AGENDAMENTO ===================== -->
+
 <h2>Novo agendamento</h2>
 
-<!-- PASSO 1: PROCEDIMENTO, NÍVEL, DURAÇÃO E SEMANA -->
+<!-- PASSO 1: PROCEDIMENTO, NÍVEL, DURAÇÃO, PERÍODO E PREFERÊNCIA DA CLIENTE -->
 <div class="passo">
     <span class="n">1</span> Procedimento e nível
 </div>
@@ -72,9 +242,49 @@
         {% endfor %}
     </select>
 
+    <div class="grid">
+        <div>
+            <label for="de">Ou faixa de datas: de</label>
+            <input type="date" id="de" name="de" min="{{ hoje }}" value="{{ de }}">
+        </div>
+        <div>
+            <label for="ate">até</label>
+            <input type="date" id="ate" name="ate" min="{{ hoje }}" value="{{ ate }}">
+        </div>
+    </div>
+    <small>Com as duas datas preenchidas (até 31 dias), a faixa substitui a semana escolhida.</small>
+
+    <fieldset class="niveis">
+        <legend>Preferência da cliente</legend>
+
+        <div class="chips">
+            {% for n, nome in dias_cliente %}
+            <label class="chip">
+                <input type="checkbox" name="dias" value="{{ n }}" {% if n in dias_sel %}checked{% endif %}>
+                {{ nome[:3] }}
+            </label>
+            {% endfor %}
+            <span class="chip descanso" title="Domingo é dia de descanso">Dom · descanso</span>
+        </div>
+
+        <div class="chips">
+            {% for k, rotulo in turnos.items() %}
+            <label class="chip">
+                <input type="radio" name="turno" value="{{ k }}" {% if k == turno %}checked{% endif %}>
+                {{ rotulo }}
+            </label>
+            {% endfor %}
+        </div>
+
+        <small>
+            Dias e turno que a cliente prefere. Eles aumentam a pontuação dos horários
+            que combinam, mas não eliminam as outras boas opções.
+        </small>
+    </fieldset>
+
     <small>
         A duração é calculada pelo procedimento e pelo nível, e você pode ajustá-la.
-        O horário final segue o combinado com a cliente.
+        O domingo nunca é sugerido. O horário final segue o combinado com a cliente.
     </small>
 
     <button type="submit" class="btn grande">
@@ -91,10 +301,27 @@
 </div>
 
 <small class="resumo-busca">
-    {{ servico_sel.nome }} · Nível {{ nivel }} · {{ duracao|h_br }} h · {{ rotulo_semana }}
+    {{ servico_sel.nome }} · Nível {{ nivel }} · {{ duracao|h_br }} h · {{ rotulo_periodo }}
+    {% if dias_sel or turno != 'qualquer' %}
+    <br>Preferência da cliente:
+    {% for n, nome in dias_cliente if n in dias_sel %}{{ nome[:3] }}{{ ', ' if not loop.last }}{% endfor %}
+    {% if dias_sel and turno != 'qualquer' %} · {% endif %}
+    {% if turno != 'qualquer' %}{{ turnos[turno] }}{% endif %}
+    {% endif %}
+</small>
+
+<small class="resumo-busca">
+    As sugestões apoiam a decisão para este período. Você pode aceitar uma opção,
+    ajustar o dia e o horário ou ignorar, conforme o combinado com a cliente.
 </small>
 
 {% if sugestoes %}
+
+<small class="resumo-busca">
+    Pesos dos critérios: ociosidade {{ (sugestoes[0].pesos.ociosidade * 100)|round|int }}%
+    · equilíbrio {{ (sugestoes[0].pesos.equilibrio * 100)|round|int }}%
+    · preferência da cliente {{ (sugestoes[0].pesos.preferencia * 100)|round|int }}%
+</small>
 
 <form class="card" method="post" id="form-agendamento">
 
@@ -102,55 +329,42 @@
     <input type="hidden" name="nivel" value="{{ nivel }}">
     <input type="hidden" name="duracao" value="{{ '%g'|format(duracao) }}">
     <input type="hidden" name="semana" value="{{ semana }}">
-    <input type="hidden" name="data" id="data-escolhida">
-    <input type="hidden" name="hora" id="hora-escolhida">
+    <input type="hidden" name="turno" value="{{ turno }}">
+    <input type="hidden" name="de" value="{{ de }}">
+    <input type="hidden" name="ate" value="{{ ate }}">
+    {% for n in dias_sel %}<input type="hidden" name="dias" value="{{ n }}">{% endfor %}
 
     <div class="lista-sugestoes">
 
-        {% for s in sugestoes %}
+        {% for s in sugestoes %}{{ cartao(s, loop.index) }}{% endfor %}
 
-        <label class="opcao-horario">
+        <!-- Ajustar: outro dia e horário, escolhidos pela profissional -->
+        <label class="opcao-horario" data-resumo="Ajuste manual">
 
             <div class="opcao-topo">
-
                 <span>
-                    <input
-                        type="radio"
-                        name="opcao"
-                        value="{{ s.data }}|{{ s.hora }}"
-                        required
-                    >
-
-                    <strong>
-                        {{ s.hora }} – {{ s.fim }}
-                    </strong>
+                    <input type="radio" name="opcao" value="manual" required>
+                    <strong>Ajustar manualmente</strong>
                 </span>
-
-                <span class="posicao">
-                    {{ loop.index }}ª opção
-                </span>
-
+                <span class="posicao">ajuste</span>
             </div>
-
-            <div class="pontuacao">
-                {{ "%.2f"|format(s.pontuacao) }}
-            </div>
-
-            <strong>{{ s.dia }}</strong>
 
             <span class="detalhe">
-                {{ s.data[8:10] }}/{{ s.data[5:7] }}/{{ s.data[0:4] }}
+                Escolha outro dia e horário, como combinado com a cliente.
             </span>
 
-            <div class="detalhe">
-                Ociosidade: {{ s.criterios.ociosidade }}
-                · Equilíbrio: {{ s.criterios.equilibrio }}
-                · Turno: {{ s.criterios.turno }}
+            <div class="grid">
+                <div>
+                    <input type="date" id="data_manual" name="data_manual" min="{{ hoje }}" aria-label="Data do ajuste manual">
+                </div>
+                <div>
+                    <input type="time" id="hora_manual" name="hora_manual" aria-label="Horário do ajuste manual">
+                </div>
             </div>
 
-        </label>
+            <small id="aviso-manual" class="aviso-dom" role="status" hidden></small>
 
-        {% endfor %}
+        </label>
 
     </div>
 
@@ -205,7 +419,7 @@
         </div>
 
         <div id="resumo-escolha" class="vazio">
-            Selecione uma das sugestões acima.
+            Selecione uma das sugestões acima ou ajuste manualmente.
         </div>
     </div>
 
@@ -215,8 +429,12 @@
         id="btn-confirmar"
         disabled
     >
-        Confirmar agendamento
+        Aceitar e confirmar agendamento
     </button>
+
+    <a class="btn cinza grande" href="{{ url_for('agendar') }}">
+        Ignorar sugestões e recomeçar
+    </a>
 
     <small>
         Novas clientes ficam salvas automaticamente.
@@ -230,11 +448,14 @@
 <div class="painel-vazio">
     <div class="vazio">
         Não foram encontrados horários disponíveis para este procedimento
-        nesta semana. Experimente outra semana ou ajuste a duração.
+        em {{ rotulo_periodo }}. Experimente outra semana ou faixa de datas, ajuste a duração ou
+        reduza as preferências.
     </div>
 </div>
 
 {% endif %}
+{% endif %}
+
 {% endif %}
 
 <style>
@@ -296,7 +517,49 @@
     font-weight: 700;
 }
 
-#aviso-nivel[hidden] {
+.chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 6px 0 10px;
+}
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 8px 13px;
+    border: 1px solid #e5e0e9;
+    border-radius: 20px;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.chip input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.chip:has(input:checked) {
+    border-color: #80658f;
+    background: #f8f4fa;
+    color: #604b70;
+    font-weight: 600;
+}
+
+.chip:has(input:focus-visible) {
+    outline: 2px solid #9a84aa;
+    outline-offset: 2px;
+}
+
+.chip.descanso {
+    opacity: .55;
+    cursor: not-allowed;
+    background: #f4f2f4;
+}
+
+#aviso-nivel[hidden],
+#aviso-manual[hidden] {
     display: none;
 }
 
@@ -304,6 +567,17 @@
     display: block;
     margin: 0 0 8px;
     color: #77717d;
+}
+
+.motivos {
+    margin: 8px 0 4px;
+    padding-left: 18px;
+    font-size: 13px;
+    color: #55505b;
+}
+
+.motivos li {
+    margin: 2px 0;
 }
 
 .lista-sugestoes {
@@ -326,7 +600,7 @@
     background: #faf8fc;
 }
 
-.opcao-horario:has(input:checked) {
+.opcao-horario:has(input[type="radio"]:checked) {
     border: 2px solid #80658f;
     background: #f8f4fa;
 }
@@ -338,7 +612,7 @@
     gap: 10px;
 }
 
-.opcao-horario input {
+.opcao-horario input[type="radio"] {
     margin-right: 7px;
 }
 
@@ -353,6 +627,7 @@
     background: #eee9f3;
     color: #604b70;
     font-weight: 700;
+    text-align: right;
 }
 
 .pontuacao {
@@ -375,6 +650,7 @@
 }
 </style>
 
+{% if not reajuste %}
 <script>
 const C = {{ cj|safe }};
 const NIVEIS = {{ niveis_json|safe }};
@@ -472,26 +748,55 @@ document.querySelectorAll('input[name="nivel"]').forEach(r =>
 campoDuracao.addEventListener('input', () => atualizarNiveis(false));
 atualizarNiveis(false);
 
-/* Passo 2: escolha do horário sugerido */
-document.querySelectorAll('input[name="opcao"]').forEach(opcao => {
+/* Passo 2: aceitar uma sugestão ou ajustar manualmente */
+const botaoConfirmar = document.getElementById('btn-confirmar');
+const resumoEscolha = document.getElementById('resumo-escolha');
+const dataManual = document.getElementById('data_manual');
+const horaManual = document.getElementById('hora_manual');
+const avisoManual = document.getElementById('aviso-manual');
 
-    opcao.addEventListener('change', () => {
+function atualizarEscolha() {
+    if (!botaoConfirmar) return;
 
-        const [data, hora] = opcao.value.split('|');
+    const marcada = document.querySelector('input[name="opcao"]:checked');
+    if (!marcada) return;
 
-        document.getElementById('data-escolhida').value = data;
-        document.getElementById('hora-escolhida').value = hora;
+    const manual = marcada.value === 'manual';
 
-        const dia = opcao.closest('.opcao-horario')
-            .querySelector('strong').textContent;
+    /* No ajuste manual, data e horário passam a ser obrigatórios */
+    dataManual.required = manual;
+    horaManual.required = manual;
 
-        document.getElementById('resumo-escolha').textContent =
-            dia + ' — ' + hora;
+    if (manual) {
+        const completo = dataManual.value && horaManual.value;
+        const domingo = dataManual.value
+            && new Date(dataManual.value + 'T12:00:00').getDay() === 0;
 
-        document.getElementById('btn-confirmar').disabled = false;
-    });
+        avisoManual.textContent = domingo
+            ? 'Domingo é dia de descanso. Você pode manter o horário por decisão sua.'
+            : '';
+        avisoManual.hidden = !domingo;
 
-});
+        resumoEscolha.textContent = completo
+            ? 'Ajuste manual: ' + dataManual.value.split('-').reverse().join('/') + ' às ' + horaManual.value
+            : 'Informe a data e o horário do ajuste manual.';
+        botaoConfirmar.disabled = !completo;
+    } else {
+        avisoManual.hidden = true;
+        resumoEscolha.textContent = marcada.closest('.opcao-horario').dataset.resumo;
+        botaoConfirmar.disabled = false;
+    }
+}
+
+document.querySelectorAll('input[name="opcao"]').forEach(opcao =>
+    opcao.addEventListener('change', atualizarEscolha)
+);
+
+if (dataManual) {
+    dataManual.addEventListener('input', atualizarEscolha);
+    horaManual.addEventListener('input', atualizarEscolha);
+}
 </script>
+{% endif %}
 
 {% endblock %}

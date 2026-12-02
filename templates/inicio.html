@@ -18,8 +18,30 @@
 {% if not lista %}<div class="zero">{{'Dia de descanso' if dom else 'Sem atendimentos'}}</div>{% endif %}
 {% for a in lista %}<div class="card"><div class="row sp"><b>{{a.hora}} – {{a|fim}}</b><span class="tag {{a.status}}">{{a.status}}</span></div>
 <div>{{a.cliente}} · <a href="https://wa.me/55{{a.contato|replace(' ','')|replace('-','')|replace('(','')|replace(')','')}}">{{a.contato}}</a></div>
-<div>{{a.servico}} · {{a.preco|brl}}</div>
+<div>{{a.servico}}{% if a.nivel %} · Nível {{a.nivel}}{% endif %} · {{ (a.horas or 0)|h_br }} h · {{a.preco|brl}}</div>
 <div class="row" style="margin-top:8px">
 {% for st,lb in [('concluido','Concluir'),('cancelado','Cancelar'),('agendado','Reabrir')] if st!=a.status %}
 <form method="post" action="/status/{{a.id}}/{{st}}"><button class="btn mini {{'cinza' if st!='concluido'}}">{{lb}}</button></form>{% endfor %}
-<a class="btn mini" href="/agendar?cliente={{a.cliente_id}}&servico={{a.servico_id}}">Remarcar</a></div></div>{% endfor %}{% endfor %}{% endblock %}
+<a class="btn mini" href="/agendar?cliente={{a.cliente_id}}&servico={{a.servico_id}}">Remarcar</a></div>
+{% if a.status == 'agendado' %}{% set nv = a|niveis_horas %}
+<details class="ref"><summary>Reajustar duração</summary>
+<form method="get" action="/agendamento/{{a.id}}/reajustar" class="reajuste-form">
+<small>Se a duração aumentar (por exemplo, uma referência mais detalhada), o sistema tenta primeiro acomodá-la no mesmo dia, sem conflito. Se não couber, sugere outros horários pelo AHP. Você decide se aceita, ajusta ou ignora.</small>
+<label>Nível de complexidade (opcional)</label>
+<select name="nivel"><option value="" data-h="">Manter o nível atual</option>{% for n in [1, 2, 3, 4] %}<option value="{{n}}" data-h="{{ nv[n] if nv[n] else '' }}" {{ 'disabled' if not nv[n] }}>Nível {{n}}{{ (' — ' ~ (nv[n]|h_br) ~ ' h') if nv[n] else ' (bloqueado)' }}</option>{% endfor %}</select>
+<label>Nova duração (horas)</label>
+<input name="duracao" type="number" step="any" min="0.25" max="12" required value="{{ '%g'|format(a.horas or 0) }}">
+<br><button class="btn mini">Ver opções de horário</button>
+</form></details>{% endif %}</div>{% endfor %}{% endfor %}
+<script>
+/* Reajuste: ao escolher um nível, preenche a duração com a estimativa dele (continua editável) */
+document.querySelectorAll('.reajuste-form').forEach(form => {
+    const nivel = form.querySelector('select[name="nivel"]');
+    const duracao = form.querySelector('input[name="duracao"]');
+
+    nivel.addEventListener('change', () => {
+        const horas = nivel.selectedOptions[0].dataset.h;
+        if (horas) duracao.value = horas;
+    });
+});
+</script>{% endblock %}
