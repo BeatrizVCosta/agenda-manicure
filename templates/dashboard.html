@@ -1,0 +1,320 @@
+{% extends "base.html" %}
+{% block c %}
+
+<style>
+    .dash-container {
+        max-width: 1200px;
+        margin: 20px auto;
+        padding: 0 15px 35px;
+        color: #34313a;
+    }
+
+    .dash-header {
+        margin-bottom: 22px;
+    }
+
+    .dash-header h2 {
+        margin-bottom: 6px;
+        color: #814451;
+    }
+
+    .dash-header p {
+        color: #77717f;
+        font-size: 14px;
+        margin: 0;
+    }
+
+    .dash-section-title {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        font-size: 17px;
+        margin: 25px 0 13px;
+        color: #814451;
+    }
+
+    .dash-section-title::before {
+        content: "";
+        width: 4px;
+        height: 19px;
+        background: #b45e70;
+        border-radius: 5px;
+    }
+
+    .dash-stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 15px;
+    }
+
+    .dash-card {
+        background: #fff;
+        border: 1px solid #f0e2e5;
+        border-left: 3px solid #b45e70;
+        border-radius: 0 12px 12px 0;
+        padding: 18px;
+        box-shadow: 0 2px 7px rgba(80, 40, 50, .035);
+    }
+
+    .dash-stat-label {
+        color: #77717f;
+        font-size: 13px;
+    }
+
+    .dash-stat-number {
+        font-size: 29px;
+        font-weight: 700;
+        color: #814451;
+        margin: 10px 0 3px;
+    }
+
+    .dash-stat-detail {
+        color: #918a99;
+        font-size: 12px;
+    }
+
+    .dash-grid {
+        display: grid;
+        grid-template-columns: 1.4fr 1fr;
+        gap: 15px;
+        align-items: start;
+    }
+
+    .dash-panel-title {
+        color: #814451;
+        font-size: 15px;
+        margin: 0 0 5px;
+    }
+
+    .dash-panel-subtitle {
+        color: #898291;
+        font-size: 12px;
+        margin: 0 0 15px;
+    }
+
+    .dash-appointment {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 0;
+        border-bottom: 1px solid #f1e6e8;
+    }
+
+    .dash-appointment:last-child {
+        border-bottom: 0;
+    }
+
+    .dash-time {
+        min-width: 55px;
+        color: #a65366;
+        font-weight: 700;
+        font-size: 13px;
+    }
+
+    .dash-appointment-info {
+        flex: 1;
+    }
+
+    .dash-appointment-info strong {
+        display: block;
+        color: #453a54;
+        font-size: 13px;
+    }
+
+    .dash-appointment-info span {
+        display: block;
+        color: #918a99;
+        font-size: 12px;
+        margin-top: 3px;
+    }
+
+    .dash-status {
+        color: #994f60;
+        background: #f7e9ec;
+        border-radius: 20px;
+        padding: 4px 9px;
+        font-size: 10px;
+        white-space: nowrap;
+    }
+
+    .dash-empty {
+        padding: 22px 12px;
+        text-align: center;
+        color: #898291;
+        font-size: 13px;
+        background: #fcf8f8;
+        border-radius: 8px;
+    }
+
+    .dash-alert {
+        border-left: 3px solid #b45e70;
+        background: #fcf6f7;
+        border-radius: 0 9px 9px 0;
+        padding: 13px;
+        margin-top: 12px;
+    }
+
+    .dash-alert strong {
+        color: #814451;
+        display: block;
+        font-size: 13px;
+        margin-bottom: 5px;
+    }
+
+    .dash-alert p {
+        color: #898291;
+        font-size: 12px;
+        line-height: 1.5;
+        margin: 0;
+    }
+
+    .dash-recommendation {
+        border-left: 3px solid #b45e70;
+        background: #fcf6f7;
+        border-radius: 0 9px 9px 0;
+        padding: 13px;
+        margin-top: 12px;
+    }
+
+    .dash-recommendation strong {
+        color: #814451;
+        font-size: 13px;
+    }
+
+    .dash-recommendation p {
+        color: #898291;
+        font-size: 12px;
+        line-height: 1.5;
+        margin: 5px 0 0;
+    }
+
+    .dash-tag {
+        display: inline-block;
+        font-size: 10px;
+        color: #994f60;
+        background: #f6e7ea;
+        border-radius: 20px;
+        padding: 4px 8px;
+        margin-top: 7px;
+    }
+
+    @media (max-width: 760px) {
+        .dash-stats,
+        .dash-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+<div class="dash-container">
+
+    <div class="dash-header">
+        <h2>Visão geral</h2>
+        <p>Acompanhe sua agenda e receba sugestões para organizar seus atendimentos.</p>
+    </div>
+
+    <h3 class="dash-section-title">Resumo dos atendimentos</h3>
+
+    <div class="dash-stats">
+        <div class="dash-card">
+            <span class="dash-stat-label">Concluídos neste mês</span>
+            <div class="dash-stat-number">{{ concluidos_mes|default(0) }}</div>
+            <span class="dash-stat-detail">Atendimentos finalizados</span>
+        </div>
+
+        <div class="dash-card">
+            <span class="dash-stat-label">Agendamentos futuros</span>
+            <div class="dash-stat-number">{{ futuros|default(0) }}</div>
+            <span class="dash-stat-detail">Atendimentos aguardando realização</span>
+        </div>
+
+        <div class="dash-card">
+            <span class="dash-stat-label">Agenda de hoje</span>
+            <div class="dash-stat-number">{{ total_hoje|default(0) }}</div>
+            <span class="dash-stat-detail">Atendimentos programados para hoje</span>
+        </div>
+    </div>
+
+    <h3 class="dash-section-title">Acompanhamento da agenda</h3>
+
+    <div class="dash-grid">
+        <section class="dash-card">
+            <h3 class="dash-panel-title">Agenda de hoje</h3>
+            <p class="dash-panel-subtitle">Confira os próximos atendimentos do dia.</p>
+
+            {% if agenda_hoje %}
+                {% for item in agenda_hoje %}
+                    <div class="dash-appointment">
+                        <div class="dash-time">{{ item.hora }}</div>
+                        <div class="dash-appointment-info">
+                            <strong>{{ item.cliente }}</strong>
+                            <span>{{ item.servico }}</span>
+                        </div>
+                        <span class="dash-status">{{ item.status }}</span>
+                    </div>
+                {% endfor %}
+            {% else %}
+                <div class="dash-empty">Nenhum atendimento programado para hoje.</div>
+            {% endif %}
+        </section>
+
+        <section class="dash-card">
+            <h3 class="dash-panel-title">Alertas e lembretes</h3>
+            <p class="dash-panel-subtitle">Informações importantes para sua organização.</p>
+
+            <div class="dash-alert">
+                <strong>Dia indicado para produção de conteúdo</strong>
+                <p>{{ dia_conteudo|default("Aguardando análise da agenda.") }}</p>
+            </div>
+
+            <div class="dash-alert">
+                <strong>Manutenção de clientes</strong>
+                <p>{{ total_manutencoes|default(0) }} cliente(s) próximo(s) do prazo de manutenção.</p>
+                <span class="dash-tag">Alerta a partir de 30 dias</span>
+            </div>
+        </section>
+    </div>
+
+    <h3 class="dash-section-title">Sugestões do sistema de apoio à decisão</h3>
+
+    <div class="dash-grid">
+        <section class="dash-card">
+            <h3 class="dash-panel-title">Oportunidades na agenda</h3>
+            <p class="dash-panel-subtitle">Horários vagos que podem ser aproveitados.</p>
+
+            {% if horarios_sugeridos %}
+                {% for sugestao in horarios_sugeridos %}
+                    <div class="dash-recommendation">
+                        <strong>{{ sugestao.horario }} — {{ sugestao.servico }}</strong>
+                        <p>{{ sugestao.justificativa }}</p>
+                        <span class="dash-tag">Sugestão do SAD</span>
+                    </div>
+                {% endfor %}
+            {% else %}
+                <div class="dash-empty">
+                    As oportunidades serão exibidas após a análise da agenda.
+                </div>
+            {% endif %}
+        </section>
+
+        <section class="dash-card">
+            <h3 class="dash-panel-title">Recomendações para a semana</h3>
+            <p class="dash-panel-subtitle">Apoio para equilibrar seus atendimentos.</p>
+
+            <div class="dash-recommendation">
+                <strong>Organização da jornada</strong>
+                <p>O sistema analisará a distribuição dos atendimentos ao longo da semana.</p>
+                <span class="dash-tag">Equilíbrio da jornada</span>
+            </div>
+
+            <div class="dash-recommendation">
+                <strong>Redução do tempo ocioso</strong>
+                <p>Serão identificados intervalos que podem ser aproveitados com novos agendamentos.</p>
+                <span class="dash-tag">Critério AHP</span>
+            </div>
+        </section>
+    </div>
+
+</div>
+
+{% endblock %}

@@ -187,6 +187,8 @@ def init_db():
             "c12": "1",
             "c13": "1",
             "c23": "1",
+            "limite_manutencao_dias": "44",
+            "inicio_alerta_manutencao_dias": "30",
         }
         for chave, valor in PADROES_CONFIG.items():
             c.execute("INSERT INTO config(chave, valor) VALUES(?, ?) ON CONFLICT(chave) DO NOTHING",
@@ -230,6 +232,71 @@ def fim(a):
     t = datetime.strptime(a["hora"], "%H:%M") + timedelta(hours=a["horas"] or 0)
     return t.strftime("%H:%M")
 
+# ---------- DASHBOARD ----------
+
+@app.route("/dashboard")
+def dashboard():
+    d = db()
+    hoje = date.today()
+
+    # Primeiro e último dia do mês atual
+    primeiro_dia = hoje.replace(day=1)
+    if hoje.month == 12:
+        proximo_mes = date(hoje.year + 1, 1, 1)
+    else:
+        proximo_mes = date(hoje.year, hoje.month + 1, 1)
+
+    # 1. Atendimentos concluídos neste mês
+    concluidos = d.execute("""
+        SELECT COUNT(*) AS total
+        FROM agendamentos
+        WHERE status = 'concluido'
+        AND data >= ? AND data < ?
+    """, (primeiro_dia.isoformat(), proximo_mes.isoformat())).fetchone()
+
+    # 2. Agendamentos futuros
+    futuros = d.execute("""
+        SELECT COUNT(*) AS total
+        FROM agendamentos
+        WHERE COALESCE(status, 'agendado') = 'agendado'
+        AND data >= ?
+    """, (hoje.isoformat(),)).fetchone()
+
+    # 3. Atendimentos programados para hoje
+    total_hoje = d.execute("""
+        SELECT COUNT(*) AS total
+        FROM agendamentos
+        WHERE data = ?
+        AND COALESCE(status, 'agendado') != 'cancelado'
+    """, (hoje.isoformat(),)).fetchone()
+
+    # 4. Lista de atendimentos de hoje
+    agenda_hoje = d.execute("""
+        SELECT
+            a.hora,
+            a.status,
+            c.nome AS cliente,
+            s.nome AS servico
+        FROM agendamentos a
+        JOIN clientes c ON c.id = a.cliente_id
+        JOIN servicos s ON s.id = a.servico_id
+        WHERE a.data = ?
+        AND COALESCE(a.status, 'agendado') != 'cancelado'
+        ORDER BY a.hora
+    """, (hoje.isoformat(),)).fetchall()
+
+    return render_template(
+        "dashboard.html",
+        concluidos_mes=concluidos["total"],
+        futuros=futuros["total"],
+        total_hoje=total_hoje["total"],
+        agenda_hoje=agenda_hoje,
+
+        # Elementos provisórios, até implementarmos os alertas e o SAD
+        dia_conteudo="Aguardando análise da agenda.",
+        total_manutencoes=0,
+        horarios_sugeridos=[]
+    )
 # ---------- INÍCIO ----------
 @app.route("/")
 def inicio():
