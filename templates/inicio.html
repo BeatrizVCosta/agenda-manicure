@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% from "_sad.html" import fase, decisao %}
 {% block c %}
 <a class="btn grande" href="/agendar">Novo agendamento</a>
 <div class="row sp">
@@ -16,23 +15,8 @@
   </a>
 </div>
 
-<section class="card painel" aria-labelledby="sad-resumo">
-  <div class="row sp"><b id="sad-resumo">Apoio à decisão da semana</b>{{ fase() }}</div>
-  <div class="lacunas">
-    <div><small>Dia de menor movimento</small><div class="vazio">A definir</div></div>
-    <div><small>Gravação de conteúdo</small><div class="vazio">A definir</div></div>
-    <div><small>Conteúdo sazonal</small><div class="vazio">Nenhum</div></div>
-  </div>
-  <small>Esta agenda é só da rotina de trabalho. Os dias de folga configurados ficam fora das sugestões automáticas.</small>
-  {{ decisao() }}
-  <a href="/sad">Abrir apoio à decisão</a>
-</section>
-
 {% set nomes_semana = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"] %}
 {% for d,lista in dias.items() %}
-  {% set dt = d[:4]|int %}
-  {% set eh_folga = nomes_semana[ (d[8:10]|int + (2 if d[5:7]|int in [1,2] else 0)) % 7 ] in (dias_folga or []) %}
-  {% set dom = d|eh_domingo %}
   {% set dia_descanso = (d|dia_br).split(',')[0] in (dias_folga or []) %}
   <div class="dia {{'hoje' if d==hoje}} {{'domingo' if dia_descanso}}">
     {{ d|dia_br }}{{' • hoje' if d==hoje}}{% if dia_descanso %} <span class="tag descanso">Folga</span>{% endif %}

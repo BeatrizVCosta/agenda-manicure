@@ -617,11 +617,6 @@ def servico_excluir_definitivo(i):
 
 
 # ---------- APOIO À DECISÃO (SAD) ----------
-@app.route("/sad")
-def sad():
-    lista = db().execute("SELECT id, nome FROM servicos WHERE ativo=1 ORDER BY nome").fetchall()
-    return render_template("sad.html", servicos=lista, dias=DIAS, av=avaliar_catalogo())
-
 
 ESCALA_AHP = [
     ("1/9", "1/9 — o segundo é extremamente mais importante"),
@@ -1864,20 +1859,12 @@ def resumo(ini, fim_):
     ).fetchone()
     desp = d.execute("SELECT COALESCE(SUM(valor),0) FROM despesas WHERE data BETWEEN ? AND ?", (ini, fim_)).fetchone()[0]
     lucro = r["rec"] - r["cus"] - desp
-    rank = d.execute(
-        """SELECT s.nome, COUNT(a.id) AS qtd, COALESCE(SUM(a.preco),0) AS total FROM servicos s
-        LEFT JOIN agendamentos a ON a.servico_id=s.id AND a.status='concluido' AND a.data BETWEEN ? AND ?
-        GROUP BY s.id HAVING s.ativo=1 OR COUNT(a.id)>0 ORDER BY qtd DESC, s.nome""",
-        (ini, fim_),
-    ).fetchall()
     return dict(
         rec=r["rec"],
         cus=r["cus"],
         n=r["n"],
         desp=desp,
         lucro=lucro,
-        rank=rank,
-        max=max([x["qtd"] for x in rank] + [1]),
     )
 
 

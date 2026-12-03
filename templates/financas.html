@@ -26,8 +26,4 @@
   </details>
 </section>
 
-<h2>Serviços mais realizados</h2>
-{% for s in r.rank if s.qtd %}<div class="card"><div class="row sp"><b>{{s.nome}}</b><span>{{s.qtd}}x · {{s.total|brl}}</span></div><div class="barra"><i style="width:{{s.qtd/r.max*100}}%"></i></div></div>{% else %}<div class="zero">Nenhum atendimento concluído no período.</div>{% endfor %}
-<h2>Serviços sem pedidos</h2>
-<div class="card">{% for s in r.rank if not s.qtd %}<span class="tag">{{s.nome}}</span> {% else %}Todos os serviços tiveram pedidos.{% endfor %}</div>
-<small>Só contam como receita os atendimentos marcados como “Concluído” na tela inicial. Para lançar compras e despesas, use a tela <a href="/gastos">Gastos</a>.</small>{% endblock %}
+<small>Só contam como receita os atendimentos marcados como “Concluído” na agenda. Para lançar compras e despesas, use a tela <a href="/gastos">Gastos</a>.</small>{% endblock %}
