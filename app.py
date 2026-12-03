@@ -1887,23 +1887,40 @@ def meta_salario():
 
 @app.route("/financas")
 def financas():
+    d = db()
     p, ini, fim_ = periodo()
-    h = date.today()
-    mini = h.replace(day=1)
-    mfim = (mini.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
-    lucro_mes = resumo(mini.isoformat(), mfim.isoformat())["lucro"]
+    ini_dt = date.fromisoformat(ini)
+    m_ini = ini_dt.replace(day=1)
+    m_fim = (m_ini.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+
+    lucro_mes = resumo(m_ini.isoformat(), m_fim.isoformat())["lucro"]
     meta = meta_salario()
+
+    gastos_lista = d.execute(
+        "SELECT *, COALESCE(categoria,'Outros') AS cat FROM despesas WHERE data BETWEEN ? AND ? ORDER BY data DESC, id DESC",
+        (ini, fim_),
+    ).fetchall()
+    gastos_total = sum(x["valor"] for x in gastos_lista)
+    gastos_estoque = sum(x["valor"] for x in gastos_lista if x["cat"] == "Estoque de produtos")
+
     return render_template(
         "financas.html",
         p=p,
         ini=ini,
         fim=fim_,
+        rotulo_mes=f"{m_ini:%m/%Y}",
         r=resumo(ini, fim_),
         meta=meta,
         lucro_mes=lucro_mes,
         falta=max(meta - lucro_mes, 0),
         acima=max(lucro_mes - meta, 0),
         progresso=min(max(lucro_mes, 0) / meta * 100, 100) if meta > 0 else 0,
+        gastos_lista=gastos_lista,
+        gastos_total=gastos_total,
+        gastos_estoque=gastos_estoque,
+        gastos_diversos=gastos_total - gastos_estoque,
+        categorias=CATEGORIAS,
+        hoje=date.today().isoformat(),
     )
 
 

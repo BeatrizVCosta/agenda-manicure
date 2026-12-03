@@ -1,6 +1,18 @@
-<form class="card" method="get">
-<label>Período</label>
-<select name="p" onchange="this.form.querySelector('.cu').style.display=this.value=='custom'?'grid':'none'">
-{% for k,n in [('semana','Esta semana'),('mes','Este mês'),('ano','Este ano'),('custom','Escolher datas')] %}<option value="{{k}}" {{'selected' if p==k}}>{{n}}</option>{% endfor %}</select>
-<div class="grid cu" style="display:{{'grid' if p=='custom' else 'none'}}"><div><label>De</label><input type="date" name="ini" value="{{ini}}"></div><div><label>Até</label><input type="date" name="fim" value="{{fim}}"></div></div>
-<br><button class="btn">Filtrar</button></form>
+<form class="card" method="get" action="/financas">
+  <div class="row" style="margin-bottom:10px">
+    <a class="btn mini {{ '' if p == 'mes' else 'cinza' }}" href="/financas?p=mes">Este mês</a>
+    <a class="btn mini {{ '' if p == 'semana' else 'cinza' }}" href="/financas?p=semana">Esta semana</a>
+    <a class="btn mini {{ '' if p == 'ano' else 'cinza' }}" href="/financas?p=ano">Este ano</a>
+  </div>
+  <input type="hidden" name="p" value="custom">
+  <div class="grid">
+    <div>
+      <label for="filtro-ini">Primeiro dia</label>
+      <input id="filtro-ini" type="date" name="ini" value="{{ ini }}" onchange="this.form.submit()">
+    </div>
+    <div>
+      <label for="filtro-fim">Último dia</label>
+      <input id="filtro-fim" type="date" name="fim" value="{{ fim }}" onchange="this.form.submit()">
+    </div>
+  </div>
+</form>
