@@ -300,42 +300,61 @@
     <h3 class="dash-section-title">Sugestões do sistema de apoio à decisão</h3>
 
     <div class="dash-grid">
-        <section class="dash-card">
-            <h3 class="dash-panel-title">Oportunidades na agenda</h3>
-            <p class="dash-panel-subtitle">Horários vagos que podem ser aproveitados.</p>
 
-            {% if horarios_sugeridos %}
-                {% for sugestao in horarios_sugeridos %}
-                    <div class="dash-recommendation">
-                        <strong>{{ sugestao.horario }} — {{ sugestao.servico }}</strong>
-                        <p>{{ sugestao.justificativa }}</p>
-                        <span class="dash-tag">Sugestão do SAD</span>
-                    </div>
-                {% endfor %}
+        <!-- Oportunidade para hoje -->
+        <section class="dash-card">
+            <h3 class="dash-panel-title">Oportunidade para hoje</h3>
+            <p class="dash-panel-subtitle">
+                Melhor oportunidade de agendamento identificada pelo SAD.
+            </p>
+
+            {% if sugestao_hoje %}
+                <div class="dash-recommendation">
+                    <strong>{{ sugestao_hoje.servico }}</strong>
+
+                    <p>{{ sugestao_hoje.horario }}</p>
+
+                    <p>{{ sugestao_hoje.justificativa }}</p>
+
+                    <span class="dash-tag">Sugestão do SAD</span>
+                </div>
             {% else %}
                 <div class="dash-empty">
-                    As oportunidades serão exibidas após a análise da agenda.
+                    Não foram encontradas oportunidades de agendamento para hoje.
                 </div>
             {% endif %}
         </section>
 
+        <!-- Oportunidades da semana -->
         <section class="dash-card">
-            <h3 class="dash-panel-title">Recomendações para a semana</h3>
-            <p class="dash-panel-subtitle">Apoio para equilibrar seus atendimentos.</p>
+            <h3 class="dash-panel-title">Oportunidades da semana</h3>
+            <p class="dash-panel-subtitle">
+                Dias e procedimentos que podem receber novos agendamentos.
+            </p>
 
-            <div class="dash-recommendation">
-                <strong>Organização da jornada</strong>
-                <p>O sistema analisará a distribuição dos atendimentos ao longo da semana.</p>
-                <span class="dash-tag">Equilíbrio da jornada</span>
-            </div>
+            {% if oportunidades_semana %}
+                {% for sugestao in oportunidades_semana[:3] %}
+                    <div class="dash-recommendation">
+                        <strong>{{ sugestao.servico }}</strong>
+                        <p>{{ sugestao.horario }}</p>
+                        <span class="dash-tag">Oportunidade identificada</span>
+                    </div>
+                {% endfor %}
 
-            <div class="dash-recommendation">
-                <strong>Redução do tempo ocioso</strong>
-                <p>Serão identificados intervalos que podem ser aproveitados com novos agendamentos.</p>
-                <span class="dash-tag">Critério AHP</span>
-            </div>
+                {% if todas_oportunidades|length > 3 %}
+                    <a href="/oportunidades" class="btn mini">
+                        Ver mais
+                    </a>
+                {% endif %}
+            {% else %}
+                <div class="dash-empty">
+                    Não foram encontradas outras oportunidades nesta semana.
+                </div>
+            {% endif %}
         </section>
+
     </div>
+
 
 </div>
 

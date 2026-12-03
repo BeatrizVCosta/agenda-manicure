@@ -439,7 +439,7 @@ def dashboard():
             "Ainda não há histórico suficiente para recomendar "
             "um dia de produção de conteúdo."
         )
-
+    sugestoes_dashboard = sugerir_oportunidades_dashboard()
     return render_template(
         "dashboard.html",
         concluidos_mes=concluidos["total"],
@@ -450,7 +450,9 @@ def dashboard():
         rotina_semana=rotina_semana,
         dia_conteudo=dia_conteudo,
         total_manutencoes=0,
-        horarios_sugeridos=[],
+        sugestao_hoje=sugestoes_dashboard["hoje"],
+        oportunidades_semana=sugestoes_dashboard["semana"],
+        todas_oportunidades=sugestoes_dashboard["todas"],
     )
 
 
@@ -491,7 +493,14 @@ def status(i, st):
         db().commit()
     return redirect(request.referrer or url_for("inicio"))
 
+@app.route("/oportunidades")
+def oportunidades():
+    sugestoes = sugerir_oportunidades_dashboard()
 
+    return render_template(
+        "oportunidades.html",
+        oportunidades=sugestoes["todas"]
+    )
 # ---------- SERVIÇOS ----------
 MOTIVOS_DESATIVACAO = ("Baixa frequência de pedidos", "Baixa rentabilidade", "Serviço temporariamente indisponível")
 
@@ -1014,7 +1023,7 @@ def dias_de_conteudo(inicio, fim_, agenda, dias_funcionamento):
     }
 
 
-def classificar_horarios(sugestoes, periodo=None, preferencias=None, servico=None, excluir_id=None):
+def classificar_horarios(sugestoes, periodo=None, preferencias=None, servico=None, excluir_id=None, limite=3):
     if not sugestoes:
         return []
 
@@ -1151,7 +1160,10 @@ def classificar_horarios(sugestoes, periodo=None, preferencias=None, servico=Non
         avaliacao["justificativas"] = motivos
 
     avaliacoes.sort(key=lambda a: (-a["pontuacao"], a["data"], a["hora"]))
-    return avaliacoes[:3]
+    if limite is None:
+        return avaliacoes
+
+    return avaliacoes[:limite]
 
 
 @app.route("/configuracoes", methods=["GET", "POST"])
@@ -2238,6 +2250,196 @@ def avaliar_catalogo():
     av["linhas"].sort(key=lambda r: -r["lucro_h"])
     return av
 
+
+def sugerir_oportunidades_dashboard():
+    d = db()
+
+    # Analisa os serviços pelo Simplex
+    avaliacao = avaliar_catalogo()
+
+    classificacao_simplex = {
+        item["id"]: item
+        for item in avaliacao["linhas"]
+    }
+
+    # Considera a semana atual
+    periodo_busca = intervalo_semana(0)
+    hoje = date.today().isoformat()
+
+    servicos = d.execute("""
+        SELECT *
+        FROM servicos
+        WHERE ativo = 1 AND preco > 0
+        ORDER BY nome
+    """).fetchall()
+
+    alternativas = []
+
+    for servico in servicos:
+        sid = servico["id"]
+        resultado_simplex = classificacao_simplex.get(sid)
+
+        # Ignora serviços que o Simplex recomenda repensar
+        if resultado_simplex and resultado_simplex["status"] == "repensar":
+            continue
+
+        margem = float(servico["preco"] or 0) - float(servico["custo"] or 0)
+
+        if margem <= 0:
+            continue
+
+        # Testa os níveis de complexidade disponíveis
+        for nivel, duracao in niveis_servico(servico).items():
+            if duracao is None or duracao <= 0:
+                continue
+
+            candidatos = buscar_horarios_disponiveis(
+                sid,
+                float(duracao),
+                periodo_busca
+            )
+
+            classificados = classificar_horarios(
+                candidatos,
+                periodo_busca,
+                preferencias={"dias": [], "turno": "qualquer"},
+                servico=servico
+            )
+
+            for candidato in classificados:
+                candidato.update({
+                    "servico_id": sid,
+                    "servico_nome": servico["nome"],
+                    "nivel_servico": nivel,
+                    "duracao_horas": float(duracao),
+                    "margem": margem,
+                    "lucro_hora": margem / float(duracao),
+                    "status_simplex": (
+                        resultado_simplex["status"]
+                        if resultado_simplex else ""
+                    ),
+                })
+
+                alternativas.append(candidato)
+
+    # Evita repetir serviço, data e horário
+    melhores = {}
+
+    for item in alternativas:
+        chave = (
+            item["servico_id"],
+            item["data"],
+            item["hora"]
+        )
+
+        atual = melhores.get(chave)
+
+        if (
+            atual is None
+            or item["pontuacao"] > atual["pontuacao"]
+            or (
+                item["pontuacao"] == atual["pontuacao"]
+                and item["lucro_hora"] > atual["lucro_hora"]
+            )
+        ):
+            melhores[chave] = item
+
+    # Ordenação: Simplex, AHP e rentabilidade por hora
+    ordem_simplex = {
+        "priorizar": 0,
+        "manter": 1,
+        "": 2
+    }
+
+    classificadas = sorted(
+        melhores.values(),
+        key=lambda item: (
+            ordem_simplex.get(item["status_simplex"], 2),
+            -item["pontuacao"],
+            -item["lucro_hora"],
+            item["data"],
+            item["hora"]
+        )
+    )
+
+    # Formata uma oportunidade para exibição no dashboard
+    def formatar_oportunidade(item):
+        dia = date.fromisoformat(item["data"])
+
+        if item["status_simplex"] == "priorizar":
+            situacao = "Serviço recomendado para priorização pelo Simplex."
+        elif item["status_simplex"] == "manter":
+            situacao = "Serviço recomendado para manutenção pelo Simplex."
+        else:
+            situacao = "Serviço sem classificação conclusiva pelo Simplex."
+
+        return {
+            "data": item["data"],
+            "horario": (
+                f"{DIAS[dia.weekday()]} ({dia:%d/%m}) — "
+                f"{item['hora']} às {item['fim']}"
+            ),
+                "hora": item["hora"],
+                "fim": item["fim"],
+                "nome_dia": DIAS[dia.weekday()],
+                "nivel": item["nivel_servico"],
+                "duracao": duracao_texto(item["duracao_horas"] * 60),
+                "margem": item["margem"],
+                "lucro_hora": item["lucro_hora"],
+                "pontuacao": item["pontuacao"],
+                "status_simplex": item["status_simplex"],
+            "servico": (
+                f"{item['servico_nome']} — Nível {item['nivel_servico']} "
+                f"({duracao_texto(item['duracao_horas'] * 60)})"
+            ),
+            "justificativa": (
+                f"{situacao} "
+                f"Margem bruta estimada: {brl(item['margem'])} por atendimento. "
+                f"Retorno estimado: {brl(item['lucro_hora'])} por hora. "
+                f"Pontuação AHP: {item['pontuacao']:.2f}."
+            ),
+            "pontuacao": item["pontuacao"],
+            "lucro_hora": item["lucro_hora"],
+            "status_simplex": item["status_simplex"],
+        }
+
+    # Melhor oportunidade disponível para hoje
+    oportunidades_hoje = [
+        item for item in classificadas
+        if item["data"] == hoje
+    ]
+
+    sugestao_hoje = (
+        formatar_oportunidade(oportunidades_hoje[0])
+        if oportunidades_hoje else None
+    )
+
+    # Melhor oportunidade de cada um dos outros dias da semana
+    melhores_por_dia = {}
+
+    for item in classificadas:
+        if item["data"] == hoje:
+            continue
+
+        if item["data"] not in melhores_por_dia:
+            melhores_por_dia[item["data"]] = item
+
+    oportunidades_semana = [
+        formatar_oportunidade(item)
+        for item in melhores_por_dia.values()
+    ]
+
+    # Lista completa para a página "Ver mais"
+    todas_oportunidades = [
+        formatar_oportunidade(item)
+        for item in classificadas
+    ]
+
+    return {
+        "hoje": sugestao_hoje,
+        "semana": oportunidades_semana,
+        "todas": todas_oportunidades
+    }
 
 init_db()
 if __name__ == "__main__":

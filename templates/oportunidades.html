@@ -1,0 +1,194 @@
+
+{% extends "base.html" %}
+{% block c %}
+
+<style>
+    .oportunidades-container {
+        max-width: 1100px;
+        margin: 25px auto;
+        padding: 0 15px 35px;
+        color: #34313a;
+    }
+
+    .oportunidades-header {
+        margin-bottom: 22px;
+    }
+
+    .oportunidades-header h2 {
+        color: #814451;
+        margin-bottom: 6px;
+    }
+
+    .oportunidades-subtitulo {
+        color: #77717a;
+        font-size: 14px;
+    }
+
+    .oportunidades-lista {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+    }
+
+    .oportunidade-card {
+        background: #fff;
+        border: 1px solid #eadfe3;
+        border-radius: 12px;
+        padding: 18px;
+        box-shadow: 0 2px 8px rgba(70, 40, 50, .04);
+    }
+
+    .oportunidade-card h3 {
+        color: #814451;
+        font-size: 17px;
+        margin: 0 0 8px;
+    }
+
+    .oportunidade-data {
+        font-weight: 600;
+        color: #51444a;
+        margin-bottom: 12px;
+    }
+
+    .oportunidade-info {
+        font-size: 13px;
+        color: #655e64;
+        line-height: 1.7;
+    }
+
+    .oportunidade-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        margin-top: 14px;
+    }
+
+    .oportunidade-tag {
+        background: #f5edf0;
+        color: #814451;
+        padding: 5px 9px;
+        border-radius: 20px;
+        font-size: 11px;
+        font-weight: 600;
+    }
+
+    .oportunidade-vazia {
+        background: #fff;
+        border: 1px solid #eadfe3;
+        border-radius: 12px;
+        padding: 25px;
+        color: #77717a;
+        text-align: center;
+        grid-column: 1 / -1;
+    }
+
+    @media (max-width: 700px) {
+        .oportunidades-lista {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+
+<div class="oportunidades-container">
+
+    <div class="oportunidades-header">
+        <h2>Oportunidades de agendamento</h2>
+        <p class="oportunidades-subtitulo">
+            Confira os horários disponíveis identificados pelo Sistema de Apoio à Decisão.
+        </p>
+    </div>
+
+    <a href="/" class="btn mini cinza">Voltar ao dashboard</a>
+
+    <div class="oportunidades-lista" style="margin-top: 18px;">
+
+        {% set ordem_dias = [
+            "Segunda", "Terça", "Quarta",
+            "Quinta", "Sexta", "Sábado", "Domingo"
+        ] %}
+
+        {% if oportunidades %}
+
+            {% for dia in ordem_dias %}
+                {% set oportunidades_dia = oportunidades
+                    |selectattr("nome_dia", "equalto", dia)
+                    |list
+                %}
+
+                {% if oportunidades_dia %}
+                    <section style="grid-column: 1 / -1;">
+
+                        <h3 style="
+                            color: #814451;
+                            font-size: 17px;
+                            margin: 12px 0;
+                            padding-bottom: 9px;
+                            border-bottom: 1px solid #eadfe3;
+                        ">
+                            {{ dia }}
+                        </h3>
+
+                        <div class="oportunidades-lista">
+
+                            {% for item in oportunidades_dia %}
+                                <article class="oportunidade-card">
+
+                                    <h3>{{ item.servico }}</h3>
+
+                                    <div class="oportunidade-data">
+                                        {{ item.data[8:10] }}/{{ item.data[5:7] }}/{{ item.data[0:4] }}
+                                    </div>
+
+                                    <div class="oportunidade-info">
+                                        <strong>Horário:</strong>
+                                        {{ item.hora }} às {{ item.fim }}
+                                        <br>
+
+                                        <strong>Duração:</strong>
+                                        {{ item.duracao }}
+                                        <br>
+
+                                        <strong>Margem bruta estimada:</strong>
+                                        R$ {{ "%.2f"|format(item.margem) }}
+                                        <br>
+
+                                        <strong>Retorno estimado por hora:</strong>
+                                        R$ {{ "%.2f"|format(item.lucro_hora) }}
+                                    </div>
+
+                                    <div class="oportunidade-tags">
+                                        <span class="oportunidade-tag">
+                                            AHP: {{ "%.2f"|format(item.pontuacao) }}
+                                        </span>
+
+                                        <span class="oportunidade-tag">
+                                            Simplex:
+                                            {% if item.status_simplex == "priorizar" %}
+                                                Priorizar
+                                            {% elif item.status_simplex == "manter" %}
+                                                Manter
+                                            {% else %}
+                                                Sem classificação
+                                            {% endif %}
+                                        </span>
+                                    </div>
+
+                                </article>
+                            {% endfor %}
+
+                        </div>
+                    </section>
+                {% endif %}
+            {% endfor %}
+
+        {% else %}
+            <div class="oportunidade-vazia">
+                Não foram encontradas oportunidades de agendamento para o período.
+            </div>
+        {% endif %}
+
+    </div>
+
+</div>
+
+{% endblock %}
