@@ -2042,27 +2042,33 @@ def _gravar(chave, valor):
 
 @app.post("/servicos/avaliacao/decidir")
 def decidir_avaliacao():
-    """Registra a revisão da nail designer sem desativar automaticamente (ela decide na tela de Serviços)."""
+    """Registra aceita ou ignorada sem desativar automaticamente (a nail designer decide)."""
     d, f = db(), request.form
     dec, acao = _ler("catalogo_decisoes"), f.get("acao")
-    marcados, revisadas, ignoradas = set(f.getlist("sel")), 0, 0
+    marcados = set(f.getlist("sel"))
+    revisadas, ignoradas = 0, 0
+
     if acao == "desfazer":
-        dec = {k: v for k, v in dec.items() if "aceita" in v}
+        dec = {}
+        flash("Marcações de revisão limpas.")
     else:
         for item in f.getlist("pend"):
             sid, _, status = item.partition(":")
             if not sid.isdigit() or status not in ("priorizar", "repensar"):
                 continue
+
             if acao == "aceitar" or (acao == "aplicar" and sid in marcados):
                 dec[sid] = {"aceita": status}
                 revisadas += 1
-            else:
+            elif acao == "ignorar" and (not marcados or sid in marcados):
                 dec[sid] = {"ignorada": status}
                 ignoradas += 1
+
         flash(
-            f"Revisões registradas: {revisadas} | Ignoradas: {ignoradas}. "
-            "Nenhuma alteração automática foi feita: você pode desativar ou reativar serviços quando quiser."
+            f"Marcadas como aceitas: {revisadas} · Ignoradas: {ignoradas}. "
+            "Nenhuma alteração automática foi feita no catálogo."
         )
+
     _gravar("catalogo_decisoes", dec)
     d.commit()
     return redirect(request.referrer or url_for("servicos"))
