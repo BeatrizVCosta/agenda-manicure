@@ -3,3 +3,7 @@ __pycache__/
 .venv/
 .env
 .env.*
+*.xlsx
+*.xls
+*.csv
+importar_planilha_*.py

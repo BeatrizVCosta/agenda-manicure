@@ -1985,94 +1985,35 @@ def gastos():
 
 
 # ---------- AVALIAÇÃO DOS SERVIÇOS (MÉTODO SIMPLEX) ----------
-# Formulação por serviço (no geral):
-#   max sum((preco_i - custo_i) * x_i)
-#   sujeito a:
-#     sum(horas_i * x_i) <= horas_disponiveis
-#     x_i >= min_i  e  x_i <= max_i
-#     sum(x_manutencao) <= sum(x_alongamento)
-# Resolvido pelo método Simplex primal, alimentando o layout original (_avaliacao.html).
+# Avalia o custo-benefício de cada serviço (lucro/hora, custo direto, duração e demanda histórica)
+# usando scipy.optimize.linprog (Simplex/HiGHS) para recomendar manter, priorizar ou revisar/desativar.
 
-SEMANAS_HISTORICO = 8
-MIN_CONCLUIDOS_SERVICO = 3
+from scipy.optimize import linprog
 
 
-def simplex(c, A, b, eps=1e-9):
-    """max c·x  sujeito a  A x <= b, x >= 0, com b >= 0. Regra de Bland (sem ciclos).
-    Devolve (x, z, duais): duais[i] = ganho de lucro por unidade extra do recurso i."""
-    m, n = len(A), len(c)
-    if m == 0:
-        x = [0.0] * n
-        return x, sum(float(c[j]) * x[j] for j in range(n)), []
-    T = [A[i][:] + [1.0 if j == i else 0.0 for j in range(m)] + [float(b[i])] for i in range(m)]
-    T.append([-float(v) for v in c] + [0.0] * (m + 1))
-    base = [n + i for i in range(m)]
-    while True:
-        col = next((j for j in range(n + m) if T[-1][j] < -eps), None)
-        if col is None:
-            break
-        lin = None
-        melhor = None
-        for i in range(m):
-            if T[i][col] > eps:
-                r = T[i][-1] / T[i][col]
-                if lin is None or r < melhor - eps or (abs(r - melhor) <= eps and base[i] < base[lin]):
-                    lin, melhor = i, r
-        if lin is None:
-            raise ValueError("problema ilimitado")
-        p = T[lin][col]
-        T[lin] = [v / p for v in T[lin]]
-        for i in range(m + 1):
-            if i != lin and abs(T[i][col]) > eps:
-                f = T[i][col]
-                T[i] = [a - f * q for a, q in zip(T[i], T[lin])]
-        base[lin] = col
-    x = [0.0] * n
-    for i, j in enumerate(base):
-        if j < n:
-            x[j] = max(0.0, T[i][-1])
-    return x, T[-1][-1], [T[-1][n + i] for i in range(m)]
-
-
-def _janela_semanas_completas(hoje=None, n_semanas=SEMANAS_HISTORICO):
-    """Últimas n_semanas completas (segunda a domingo), encerrando no domingo anterior à semana atual."""
-    ref = hoje or date.today()
-    inicio_semana_atual = ref - timedelta(days=ref.weekday())
-    fim_ultima_completa = inicio_semana_atual - timedelta(days=1)
-    inicio_janela = fim_ultima_completa - timedelta(days=n_semanas * 7 - 1)
-    return inicio_janela.isoformat(), fim_ultima_completa.isoformat(), n_semanas
-
-
-def resolver(itens, horas, horas_conteudo):
-    """itens: dicts com lucro, h, min, max, apl (alongamento), man (manutenção).
-    Devolve (quantidades, valor_da_hora) ou None se os mínimos não cabem nas horas."""
+def resolver_merito_servicos(itens, orcamento_horas):
+    """x_i in [0, 1] indica o grau de manutenção/prioridade recomendado para o serviço i."""
     n = len(itens)
     if n == 0:
-        return [], 0.0
-    lo = [i["min"] for i in itens]
-    ub = [max(i["max"], i["min"]) for i in itens]
-    A = [[i["h"] for i in itens]]
-    b = [horas - horas_conteudo - sum(i["h"] * i["min"] for i in itens)]
-    for k in range(n):
-        A.append([1.0 if j == k else 0.0 for j in range(n)])
-        b.append(ub[k] - lo[k])
-    ap = [k for k, i in enumerate(itens) if i["apl"]]
-    mk = [k for k, i in enumerate(itens) if i["man"]]
-    if ap and mk:
-        A.append([-1.0 if k in ap else 1.0 if k in mk else 0.0 for k in range(n)])
-        b.append(sum(lo[k] for k in ap) - sum(lo[k] for k in mk))
-    if min(b) < -1e-9:
-        return None
-    y, _, duais = simplex([i["lucro"] for i in itens], A, b)
-    return [lo[k] + y[k] for k in range(n)], duais[0]
+        return []
 
+    max_custo = max([i["custo"] for i in itens] + [1.0])
+    pesos_custo = [0.15 * (i["custo"] / max_custo) * max(i["lucro_h"], 1.0) for i in itens]
 
-def _num(txt, padrao=None):
-    try:
-        v = float(str(txt).replace(",", ".").strip())
-    except (TypeError, ValueError):
-        return padrao
-    return v if v >= 0 else padrao
+    # linprog minimiza c·x, então usamos sinal negativo para maximizar o custo-benefício
+    c = [
+        -(max(i["lucro_h"], 0.0) * math.log1p(max(i["total_concluidos"], 0)) - pesos_custo[idx])
+        for idx, i in enumerate(itens)
+    ]
+
+    A_ub = [[i["h"] * max(i["demanda_ref"], 0.25) for i in itens]]
+    b_ub = [max(float(orcamento_horas), 0.5)]
+    bounds = [(0.0, 1.0) for _ in range(n)]
+
+    res = linprog(c=c, A_ub=A_ub, b_ub=b_ub, bounds=bounds, method="highs")
+    if not res.success or res.x is None:
+        return [0.0] * n
+    return [min(1.0, max(0.0, float(v))) for v in res.x]
 
 
 def _min(hhmm):
@@ -2101,10 +2042,10 @@ def _gravar(chave, valor):
 
 @app.post("/servicos/avaliacao/decidir")
 def decidir_avaliacao():
-    """Uma decisão para TODAS as sugestões pendentes: aceitar tudo, ignorar tudo ou aplicar só as marcadas."""
+    """Registra a revisão da nail designer sem desativar automaticamente (ela decide na tela de Serviços)."""
     d, f = db(), request.form
     dec, acao = _ler("catalogo_decisoes"), f.get("acao")
-    marcados, removidos, aceitas, ignoradas = set(f.getlist("sel")), 0, 0, 0
+    marcados, revisadas, ignoradas = set(f.getlist("sel")), 0, 0
     if acao == "desfazer":
         dec = {k: v for k, v in dec.items() if "aceita" in v}
     else:
@@ -2113,17 +2054,14 @@ def decidir_avaliacao():
             if not sid.isdigit() or status not in ("priorizar", "repensar"):
                 continue
             if acao == "aceitar" or (acao == "aplicar" and sid in marcados):
-                if status == "repensar":
-                    desativar_servico(d, int(sid), "Baixa frequência de pedidos")
-                    removidos += 1
-                else:
-                    dec[sid] = {"aceita": status}
-                    aceitas += 1
+                dec[sid] = {"aceita": status}
+                revisadas += 1
             else:
                 dec[sid] = {"ignorada": status}
                 ignoradas += 1
         flash(
-            f"Sugestões aceitas: {aceitas + removidos} ({removidos} serviço(s) desativado(s); continuam cadastrados). Ignoradas: {ignoradas}."
+            f"Revisões registradas: {revisadas} | Ignoradas: {ignoradas}. "
+            "Nenhuma alteração automática foi feita: você pode desativar ou reativar serviços quando quiser."
         )
     _gravar("catalogo_decisoes", dec)
     d.commit()
@@ -2135,15 +2073,25 @@ def avaliar_catalogo():
     servicos = d.execute("SELECT * FROM servicos WHERE ativo=1 ORDER BY nome").fetchall()
     par, dec = _ler("catalogo_param"), _ler("catalogo_decisoes")
 
-    desde, ate, n_semanas = _janela_semanas_completas()
-    horas_hist, concluidos_srv = defaultdict(list), defaultdict(int)
+    horas_hist, concluidos_srv, custos_hist = defaultdict(list), defaultdict(int), defaultdict(list)
+    datas_concluidas = []
     for r in d.execute(
-        "SELECT servico_id, data, horas FROM agendamentos WHERE status = 'concluido' AND data BETWEEN ? AND ?",
-        (desde, ate),
+        "SELECT servico_id, data, horas, custo FROM agendamentos WHERE status = 'concluido'"
     ).fetchall():
         concluidos_srv[r["servico_id"]] += 1
+        if r["data"]:
+            datas_concluidas.append(r["data"])
         if r["horas"] and float(r["horas"]) > 0:
             horas_hist[r["servico_id"]].append(float(r["horas"]))
+        if r["custo"] is not None and float(r["custo"]) >= 0:
+            custos_hist[r["servico_id"]].append(float(r["custo"]))
+
+    if datas_concluidas:
+        d_min = date.fromisoformat(min(datas_concluidas))
+        d_max = date.fromisoformat(max(datas_concluidas))
+        n_semanas = max(1.0, ((d_max - d_min).days + 1) / 7.0)
+    else:
+        n_semanas = 8.0
 
     itens, conteudo = [], None
     for s in servicos:
@@ -2153,33 +2101,34 @@ def avaliar_catalogo():
         else:
             vs = [v for v in niveis_servico(s).values() if v]
             h, fonte = (sum(vs) / len(vs) if vs else 1.0), "média dos níveis"
+
+        custo_base = float(s["custo"] or 0)
+        if custos_hist.get(s["id"]):
+            custo_base = sum(custos_hist[s["id"]]) / len(custos_hist[s["id"]])
+
         if (s["preco"] or 0) <= 0:
-            conteudo = conteudo or dict(nome=s["nome"], h=h, custo=float(s["custo"] or 0))
+            conteudo = conteudo or dict(nome=s["nome"], h=h, custo=custo_base)
             continue
 
         total_concl = concluidos_srv[s["id"]]
-        media_sem = total_concl / float(n_semanas) if n_semanas > 0 else 0.0
-        hist_suficiente = total_concl >= MIN_CONCLUIDOS_SERVICO
+        media_sem = total_concl / n_semanas
+        lucro_unit = float(s["preco"]) - custo_base
+        h_efetiva = h if h and h > 0 else 1.0
+        lucro_h = lucro_unit / h_efetiva
 
-        p = par.get("servicos", {}).get(str(s["id"]), {})
-        mx = p.get("max")
-        if mx is None:
-            mx = media_sem
-
-        nome = s["nome"].casefold()
         itens.append(
             dict(
                 id=s["id"],
                 nome=s["nome"],
-                lucro=float(s["preco"]) - float(s["custo"] or 0),
-                h=h or 1.0,
+                preco=float(s["preco"]),
+                custo=custo_base,
+                lucro=lucro_unit,
+                h=h_efetiva,
                 fonte=fonte,
-                min=p.get("min") or 0.0,
-                max=float(mx),
                 total_concluidos=total_concl,
-                historico_suficiente=hist_suficiente,
-                apl="alongamento" in nome,
-                man="manuten" in nome,
+                media_sem=media_sem,
+                demanda_ref=media_sem if total_concl > 0 else 0.25,
+                lucro_h=lucro_h,
             )
         )
 
@@ -2187,6 +2136,10 @@ def avaliar_catalogo():
     horas = par.get("horas") or capacidade
     n_conteudo = par.get("conteudo", 1.0)
     h_conteudo = (conteudo["h"] if conteudo else 0) * n_conteudo
+
+    # Orçamento de referência (70% da capacidade no período) para destacar serviços
+    # de maior retorno/hora e demanda, e sinalizar serviços sem saída ou de baixo custo-benefício
+    orcamento_portfolio = max((float(horas) * 0.70 - h_conteudo) * n_semanas, 1.0)
 
     av = dict(
         erro=None,
@@ -2201,55 +2154,63 @@ def avaliar_catalogo():
         valor_hora=0.0,
         linhas=[],
     )
-    res = resolver(itens, horas, h_conteudo) if itens else None
+
     if not itens:
         av["erro"] = "Nenhum serviço com preço cadastrado para avaliar."
-    elif res is None:
-        av["erro"] = (
-            "As horas disponíveis não cobrem os mínimos informados (mais as horas de conteúdo). "
-            "Aumente as horas por semana ou reduza algum mínimo."
-        )
-    qtds = res[0] if res else [None] * len(itens)
-    if res:
-        av["valor_hora"] = res[1]
-        av["lucro_sem"] = sum(i["lucro"] * q for i, q in zip(itens, qtds)) - (
-            conteudo["custo"] * n_conteudo if conteudo else 0
-        )
-        av["lucro_mes"] = av["lucro_sem"] * 52 / 12
+        return av
 
-    for idx, (i, q) in enumerate(zip(itens, qtds)):
-        if q is None:
-            st = ""
-        elif i["lucro"] < 0:
+    scores_x = resolver_merito_servicos(itens, orcamento_portfolio)
+    medias_lucro_h = [i["lucro_h"] for i in itens if i["total_concluidos"] > 0]
+    ref_lucro_h = (sum(medias_lucro_h) / len(medias_lucro_h)) if medias_lucro_h else (
+        sum(i["lucro_h"] for i in itens) / len(itens)
+    )
+
+    for i, x_val in zip(itens, scores_x):
+        if i["lucro"] <= 0:
             st = "repensar"
-        elif not i["historico_suficiente"]:
-            st = ""
-        elif q < 0.05:
-            sem_este = [outro for j, outro in enumerate(itens) if j != idx]
-            res_b = resolver(sem_este, horas, h_conteudo) if sem_este else ([], 0.0)
-            lucro_b = (
-                sum(o["lucro"] * qb for o, qb in zip(sem_este, res_b[0]))
-                - (conteudo["custo"] * n_conteudo if conteudo else 0)
-                if res_b is not None
-                else av["lucro_sem"]
+            motivo_simplex = (
+                f"Margem negativa ou zerada (custo médio R$ {i['custo']:.2f} para preço R$ {i['preco']:.2f})."
             )
-            if i["max"] <= 0.5 and lucro_b >= av["lucro_sem"] - 1e-6:
-                st = "repensar"
-            else:
-                st = "manter"
-        elif i["max"] > 0 and q >= i["max"] - 0.05:
+        elif i["total_concluidos"] == 0:
+            st = "repensar"
+            motivo_simplex = (
+                f"Sem atendimentos concluídos no histórico (lucro/h estimado de R$ {i['lucro_h']:.2f}/h, "
+                f"custo R$ {i['custo']:.2f}). Avalie se vale manter ou desativar."
+            )
+        elif x_val <= 0.15 or (i["total_concluidos"] == 1 and i["lucro_h"] < ref_lucro_h * 0.75):
+            st = "repensar"
+            motivo_simplex = (
+                f"Baixa saída ({i['total_concluidos']} concluído) ou retorno por hora abaixo da média "
+                f"(R$ {i['lucro_h']:.2f}/h vs. média R$ {ref_lucro_h:.2f}/h; custo R$ {i['custo']:.2f})."
+            )
+        elif x_val >= 0.85 and i["lucro_h"] >= ref_lucro_h:
             st = "priorizar"
+            motivo_simplex = (
+                f"Bom retorno por hora (R$ {i['lucro_h']:.2f}/h) e demanda ativa ({i['total_concluidos']} concluído(s))."
+            )
         else:
             st = "manter"
+            motivo_simplex = (
+                f"Serviço viável ({i['total_concluidos']} concluído(s), lucro/h de R$ {i['lucro_h']:.2f}/h)."
+            )
 
         dd = dec.get(str(i["id"]), {})
         decisao = None
         if st in ("priorizar", "repensar"):
             decisao = "ignorada" if dd.get("ignorada") == st else "aceita" if dd.get("aceita") == st else "pendente"
-        av["linhas"].append(dict(i, qtd=q, status=st, decisao=decisao, lucro_h=i["lucro"] / i["h"]))
-    av["linhas"].sort(key=lambda r: -r["lucro_h"])
-    return av
 
+        av["linhas"].append(
+            dict(
+                i,
+                qtd=round(x_val, 2),
+                status=st,
+                decisao=decisao,
+                motivo_simplex=motivo_simplex,
+            )
+        )
+
+    av["linhas"].sort(key=lambda r: (-r["qtd"], -r["lucro_h"]))
+    return av
 
 def sugerir_oportunidades_dashboard():
     d = db()
