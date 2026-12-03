@@ -9,6 +9,15 @@ from flask import Flask, g, render_template, request, redirect, url_for, flash
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "troque-esta-chave")
 
+
+@app.route("/sw.js")
+def service_worker():
+    resp = app.send_static_file("sw.js")
+    resp.headers["Content-Type"] = "application/javascript"
+    resp.headers["Service-Worker-Allowed"] = "/"
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
 # ---------- BANCO DE DADOS ----------
 # Com DATABASE_URL definida, usa PostgreSQL. Sem ela, volta para o SQLite local (manicure.db).
 DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "manicure.db")
