@@ -8,22 +8,55 @@
 <div class="grid">{% for n in [1, 2, 3, 4] %}<div><label>Nível {{n}}{{ ' (padrão)' if n == 1 }}</label><input name="horas_n{{n}}" type="number" step="0.25" min="0.25" {{ 'required' if n == 1 }} placeholder="{{ 'bloqueado' if n > 1 }}" value="{{ '%g'|format(nv[n]) if nv[n] }}"></div>{% endfor %}</div>
 <small>Deixe em branco os níveis que não se aplicam ao serviço: eles ficam bloqueados no agendamento.</small>
 <br><button class="btn">Salvar</button></form>{% endmacro %}
-{% macro duracoes(s) %}{% set nv = s|niveis_horas %}{% for n in [1, 2, 3, 4] %}N{{n}} {{ (nv[n]|h_br ~ ' h') if nv[n] else 'bloqueado' }}{{ ' · ' if not loop.last }}{% endfor %}{% endmacro %}
-{% block c %}<h2>Serviços</h2>
-<div class="passo"><span class="n">1</span>Cadastro e tempos</div>
+{% macro faixa(s) %}{% set vs = (s|niveis_horas).values()|select|list %}{% if vs %}{{ vs|min|h_br }}{% if vs|max != vs|min %} a {{ vs|max|h_br }}{% endif %} h{% endif %}{% endmacro %}
+{% block c %}<style>
+.serv .preco{font-weight:800;color:var(--rose-d)}.serv .meta{color:#8a6f75;font-size:.9rem;margin:2px 0 8px}
+.acoes-linha{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
+.acao[open]{flex-basis:100%}.acao summary{list-style:none;cursor:pointer;padding:6px 12px;border-radius:10px;background:var(--rosa);color:var(--rose-d);font-weight:700;font-size:.85rem}
+.acao summary::-webkit-details-marker{display:none}
+.serv.inativo{background:var(--bg);border-left-color:#c9b5b8}.serv.inativo b{color:#7a6368}
+</style>
+<h2>Serviços</h2>
+<div class="passo"><span class="n">1</span>Serviços ativos</div>
 <details class="card"><summary>Novo serviço</summary>{{ form(none) }}</details>
-{% for s in lista %}<details class="card"><summary>{{s.nome}}<br><small>{{s.preco|brl}} · custo {{s.custo|brl}}</small><br><small>{{ duracoes(s) }}</small></summary>
-{{ form(s) }}<form method="post" action="/servicos/{{s.id}}/excluir" onsubmit="return confirm('Remover serviço?')"><br><button class="btn cinza mini">Remover</button></form></details>{% endfor %}
+{% for s in lista %}<article class="card serv">
+  <div class="row sp"><b>{{ s.nome }}</b><span class="preco">{{ s.preco|brl }}</span></div>
+  <div class="meta">{{ faixa(s) }} · custo {{ s.custo|brl }}</div>
+  <div class="acoes-linha">
+    <details class="acao"><summary>Editar</summary>{{ form(s) }}</details>
+    <details class="acao"><summary>Desativar</summary>
+      <form method="post" action="/servicos/{{ s.id }}/desativar">
+        <small>Ele sai dos novos agendamentos, mas continua cadastrado e pode ser reativado quando quiser.</small>
+        <label>Motivo</label>
+        <select name="motivo" class="motivo">{% for m in motivos %}<option>{{ m }}</option>{% endfor %}<option value="outro">Outro motivo</option></select>
+        <input name="outro" class="outro" placeholder="Escreva o motivo" maxlength="120" hidden>
+        <br><button class="btn mini cinza">Desativar</button>
+      </form></details>
+  </div></article>
+{% else %}<div class="zero">Nenhum serviço ativo. Cadastre um novo acima ou reative um desativado.</div>{% endfor %}
 <details class="card"><summary>Níveis de complexidade</summary>
 <ul class="categorias">{% for n, t in niveis.items() %}<li><b>Nível {{n}}</b><span>{{t[0]}}{{ ' · ' ~ t[1] if t[1] }}</span></li>{% endfor %}</ul>
 <small>O Nível 4 (3D) não se aplica a serviços sobre a unha natural, como blindagem, esmaltação e pedicure em gel. Durações em branco bloqueiam o nível no agendamento.</small></details>
 
 <div class="passo"><span class="n">2</span>Apoio à decisão: manter ou priorizar</div>
-<section class="card painel" aria-labelledby="sv-sad">
-  <div class="row sp"><b id="sv-sad">Avaliação dos serviços</b>{{ fase() }}</div>
-  <small>Espaço para apoiar a escolha de quais serviços manter e quais priorizar. Sem avaliação nesta fase.</small>
-  <ul class="lista-sad">{% for s in lista %}<li><span>{{s.nome}}</span><span class="tag neutro">Sem avaliação</span></li>{% endfor %}</ul>
-  {{ decisao() }}
-  <a href="/sad">Abrir apoio à decisão</a>
-</section>
+{% include "_avaliacao.html" %}
+
+<div class="passo"><span class="n">3</span>Serviços desativados</div>
+<small>Estes serviços continuam cadastrados, com preços e durações guardados. Reative quando quiser voltar a oferecê-los.</small>
+{% for s in desativados %}<article class="card serv inativo" style="margin-top:10px">
+  <div class="row sp"><b>{{ s.nome }}</b><span class="tag neutro">Desativado</span></div>
+  <div class="meta">{{ s.preco|brl }} · {{ faixa(s) }} · custo {{ s.custo|brl }}</div>
+  <div>Motivo: {{ s.motivo_desativacao or 'não registrado' }}{% if s.desativado_em %} <small>· desde {{ s.desativado_em[8:10] }}/{{ s.desativado_em[5:7] }}/{{ s.desativado_em[:4] }}</small>{% endif %}</div>
+  <div class="acoes-linha" style="margin-top:8px">
+    <form method="post" action="/servicos/{{ s.id }}/reativar"><button class="btn mini">Reativar</button></form>
+    <details class="acao"><summary>Excluir definitivamente</summary>
+      {% if s.atendimentos %}<small>“{{ s.nome }}” tem {{ s.atendimentos }} atendimento(s) no histórico e nas finanças, por isso não pode ser excluído sem apagar esses registros. Mantenha-o desativado.</small>
+      {% else %}<form method="post" action="/servicos/{{ s.id }}/excluir-definitivo">
+        <small><b>A exclusão é permanente</b> e não pode ser desfeita. Este serviço não tem atendimentos registrados.</small>
+        <label style="font-weight:400;display:flex;gap:8px;align-items:center"><input type="checkbox" name="confirmo" value="sim" required style="width:auto">Entendo que será excluído para sempre</label>
+        <br><button class="btn mini cinza">Excluir para sempre</button></form>{% endif %}
+    </details>
+  </div></article>
+{% else %}<div class="zero" style="margin-top:8px">Nenhum serviço desativado.</div>{% endfor %}
+<script>document.addEventListener('change', e => { if (e.target.matches('select.motivo')) { const o = e.target.form.querySelector('.outro'); o.hidden = e.target.value !== 'outro'; o.required = !o.hidden; } });</script>
 {% endblock %}

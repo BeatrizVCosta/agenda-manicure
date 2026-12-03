@@ -2,6 +2,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 import os, sqlite3, json, ahpy, math
+from collections import defaultdict
 from datetime import date, datetime, timedelta
 from flask import Flask, g, render_template, request, redirect, url_for, flash
 
@@ -61,6 +62,8 @@ COLUNAS_NOVAS = [
     ("servicos", "horas_n1", "REAL"), ("servicos", "horas_n2", "REAL"),
     ("servicos", "horas_n3", "REAL"), ("servicos", "horas_n4", "REAL"),
     ("agendamentos", "nivel", "INTEGER"),
+    ("servicos", "motivo_desativacao", "TEXT"),
+    ("servicos", "desativado_em", "TEXT"),
 ]
 
 
@@ -269,7 +272,6 @@ def fim(a):
 
 # ---------- DASHBOARD ----------
 @app.route("/")
-
 def dashboard():
     d = db()
     hoje = date.today()
@@ -300,26 +302,31 @@ def dashboard():
         (hoje.isoformat(),),
     ).fetchone()
 
-    # 3. Horas trabalhadas na semana (somente atendimentos concluídos)
     inicio_semana = hoje - timedelta(days=hoje.weekday())
     fim_semana = inicio_semana + timedelta(days=6)
 
-    horas_semana = d.execute("""
+    horas_semana = d.execute(
+        """
         SELECT COALESCE(SUM(horas), 0) AS total
         FROM agendamentos
         WHERE status = 'concluido'
         AND data BETWEEN ? AND ?
-    """, (inicio_semana.isoformat(), fim_semana.isoformat())).fetchone()
+        """,
+        (inicio_semana.isoformat(), fim_semana.isoformat()),
+    ).fetchone()
 
-    # Quantidade de atendimentos programados para hoje
-    total_hoje = d.execute("""
+    total_hoje = d.execute(
+        """
         SELECT COUNT(*) AS total
         FROM agendamentos
         WHERE data = ?
         AND COALESCE(status, 'agendado') != 'cancelado'
-    """, (hoje.isoformat(),)).fetchone()
-    # 4. Lista de atendimentos de hoje
-    agenda_hoje = d.execute("""
+        """,
+        (hoje.isoformat(),),
+    ).fetchone()
+
+    agenda_hoje = d.execute(
+        """
         SELECT
             a.hora,
             a.status,
@@ -335,9 +342,6 @@ def dashboard():
         (hoje.isoformat(),),
     ).fetchall()
 
-        # Rotina e descanso: horários ocupados na semana atual
-    inicio_semana = hoje - timedelta(days=hoje.weekday())
-
     dias_rotina = [
         ("Seg", 0),
         ("Ter", 1),
@@ -345,29 +349,29 @@ def dashboard():
         ("Qui", 3),
         ("Sex", 4),
         ("Sáb", 5),
-        ("Dom", 6)
+        ("Dom", 6),
     ]
 
-    # Busca os agendamentos da semana, exceto os cancelados
-    agendamentos_semana = d.execute("""
+    agendamentos_semana = d.execute(
+        """
         SELECT data, hora, horas
         FROM agendamentos
         WHERE data >= ? AND data <= ?
         AND COALESCE(status, 'agendado') != 'cancelado'
         ORDER BY data, hora
-    """, (
-        inicio_semana.isoformat(),
-        (inicio_semana + timedelta(days=6)).isoformat()
-    )).fetchall()
+        """,
+        (
+            inicio_semana.isoformat(),
+            (inicio_semana + timedelta(days=6)).isoformat(),
+        ),
+    ).fetchall()
 
-    # Organiza os horários por dia
     horarios_por_dia = {}
 
     for ag in agendamentos_semana:
         data_ag = date.fromisoformat(ag["data"])
         dia_numero = data_ag.weekday()
 
-        # Domingo permanece como dia de descanso
         if dia_numero == 6:
             continue
 
@@ -375,96 +379,61 @@ def dashboard():
         duracao_minutos = round(float(ag["horas"] or 0) * 60)
         hora_fim = hora_inicio + timedelta(minutes=duracao_minutos)
 
-        horarios_por_dia.setdefault(dia_numero, []).append(
-            (hora_inicio, hora_fim)
-        )
+        horarios_por_dia.setdefault(dia_numero, []).append((hora_inicio, hora_fim))
 
-    # Monta a informação que será exibida em cada dia
     rotina_semana = []
 
     for nome_dia, numero_dia in dias_rotina:
-
         if numero_dia == 6:
             informacao = "Descanso"
-
         else:
             intervalos = horarios_por_dia.get(numero_dia, [])
-
             if not intervalos:
                 informacao = "Sem agenda"
-
             else:
-                # Junta atendimentos consecutivos ou sobrepostos
                 intervalos.sort(key=lambda x: x[0])
                 intervalos_unidos = []
-
-                for inicio, fim in intervalos:
+                for inicio, fim_ in intervalos:
                     if intervalos_unidos and inicio <= intervalos_unidos[-1][1]:
                         ultimo_inicio, ultimo_fim = intervalos_unidos[-1]
-                        intervalos_unidos[-1] = (
-                            ultimo_inicio,
-                            max(ultimo_fim, fim)
-                        )
+                        intervalos_unidos[-1] = (ultimo_inicio, max(ultimo_fim, fim_))
                     else:
-                        intervalos_unidos.append((inicio, fim))
-
+                        intervalos_unidos.append((inicio, fim_))
                 informacao = " | ".join(
-                    f"{inicio.strftime('%H:%M')}–{fim.strftime('%H:%M')}"
-                    for inicio, fim in intervalos_unidos
+                    f"{inicio.strftime('%H:%M')}–{fim_.strftime('%H:%M')}"
+                    for inicio, fim_ in intervalos_unidos
                 )
+        rotina_semana.append({"dia": nome_dia, "informacao": informacao})
 
-        rotina_semana.append({
-            "dia": nome_dia,
-            "informacao": informacao
-        })
-    # 5. Analisar o histórico geral para recomendar
-    # um dia de produção de conteúdo na semana atual
     cfg = ler_config()
 
-    historico = d.execute("""
+    historico = d.execute(
+        """
         SELECT data, SUM(horas) AS horas
         FROM agendamentos
         WHERE COALESCE(status, 'agendado') != 'cancelado'
         GROUP BY data
-    """).fetchall()
+        """
+    ).fetchall()
 
-    # Agrupar as horas ocupadas por dia da semana
     cargas = {i: [] for i in range(7)}
-
     for ag in historico:
         data_obj = date.fromisoformat(ag["data"])
-        cargas[data_obj.weekday()].append(
-            float(ag["horas"] or 0)
-        )
+        cargas[data_obj.weekday()].append(float(ag["horas"] or 0))
 
     dias_configurados = cfg["dias_funcionamento"]
-
-    dias_validos = [
-        i for i in range(7)
-        if DIAS[i] in dias_configurados and cargas[i]
-    ]
+    dias_validos = [i for i in range(7) if DIAS[i] in dias_configurados and cargas[i]]
 
     if dias_validos:
-        # Calcular a média de horas ocupadas
-        medias = {
-            i: sum(cargas[i]) / len(cargas[i])
-            for i in dias_validos
-        }
-
-        # Identificar o dia com menor média
+        medias = {i: sum(cargas[i]) / len(cargas[i]) for i in dias_validos}
         melhor_dia = min(medias, key=medias.get)
-
-        # Encontrar a data desse dia na semana atual
-        inicio_semana = hoje - timedelta(days=hoje.weekday())
         data_conteudo = inicio_semana + timedelta(days=melhor_dia)
-
         dia_conteudo = (
             f"{DIAS[melhor_dia]} ({data_conteudo:%d/%m}) "
             f"é o dia recomendado para produção de conteúdo "
             f"nesta semana, com média de "
             f"{medias[melhor_dia]:.1f} horas ocupadas."
         )
-
     else:
         dia_conteudo = (
             "Ainda não há histórico suficiente para recomendar "
@@ -524,12 +493,30 @@ def status(i, st):
 
 
 # ---------- SERVIÇOS ----------
+MOTIVOS_DESATIVACAO = ("Baixa frequência de pedidos", "Baixa rentabilidade", "Serviço temporariamente indisponível")
+
+
+def desativar_servico(d, i, motivo):
+    """Tira o serviço de circulação sem apagar nada: some dos novos agendamentos e da análise, mas continua cadastrado."""
+    d.execute(
+        "UPDATE servicos SET ativo=0, motivo_desativacao=?, desativado_em=? WHERE id=? AND ativo=1",
+        ((motivo or "").strip() or "Motivo não informado", date.today().isoformat(), i),
+    )
+
+
 @app.route("/servicos")
 def servicos():
+    d = db()
     return render_template(
         "servicos.html",
         niveis=NIVEIS,
-        lista=db().execute("SELECT * FROM servicos WHERE ativo=1 ORDER BY nome").fetchall(),
+        av=avaliar_catalogo(),
+        motivos=MOTIVOS_DESATIVACAO,
+        lista=d.execute("SELECT * FROM servicos WHERE ativo=1 ORDER BY nome").fetchall(),
+        desativados=d.execute(
+            """SELECT s.*, (SELECT COUNT(*) FROM agendamentos a WHERE a.servico_id=s.id) AS atendimentos
+            FROM servicos s WHERE s.ativo=0 ORDER BY s.nome"""
+        ).fetchall(),
     )
 
 
@@ -564,10 +551,59 @@ def servico_salvar():
     return redirect(url_for("servicos"))
 
 
-@app.post("/servicos/<int:i>/excluir")
-def servico_excluir(i):
-    db().execute("UPDATE servicos SET ativo=0 WHERE id=?", (i,))
-    db().commit()
+@app.post("/servicos/<int:i>/desativar")
+def servico_desativar(i):
+    d, f = db(), request.form
+    s = d.execute("SELECT nome FROM servicos WHERE id=? AND ativo=1", (i,)).fetchone()
+    if not s:
+        flash("Serviço não encontrado ou já desativado.")
+        return redirect(url_for("servicos"))
+    escolha = f.get("motivo", "")
+    motivo = (f.get("outro") or "").strip() if escolha == "outro" else escolha
+    if escolha == "outro" and not motivo:
+        flash("Escreva o motivo da desativação.")
+        return redirect(url_for("servicos"))
+    if escolha != "outro" and motivo not in MOTIVOS_DESATIVACAO:
+        motivo = ""
+    futuros = d.execute(
+        "SELECT COUNT(*) FROM agendamentos WHERE servico_id=? AND status='agendado' AND data>=?",
+        (i, date.today().isoformat()),
+    ).fetchone()[0]
+    desativar_servico(d, i, motivo)
+    d.commit()
+    aviso = f" Atenção: {futuros} agendamento(s) futuro(s) deste serviço foram mantidos." if futuros else ""
+    flash(f"“{s['nome']}” foi desativado e continua cadastrado. Você pode reativá-lo quando quiser.{aviso}")
+    return redirect(url_for("servicos"))
+
+
+@app.post("/servicos/<int:i>/reativar")
+def servico_reativar(i):
+    d = db()
+    s = d.execute("SELECT nome FROM servicos WHERE id=? AND ativo=0", (i,)).fetchone()
+    if s:
+        d.execute("UPDATE servicos SET ativo=1, motivo_desativacao=NULL, desativado_em=NULL WHERE id=?", (i,))
+        d.commit()
+        flash(f"“{s['nome']}” foi reativado e já pode ser agendado.")
+    return redirect(url_for("servicos"))
+
+
+@app.post("/servicos/<int:i>/excluir-definitivo")
+def servico_excluir_definitivo(i):
+    """Exclusão de verdade, só com confirmação explícita e só se não houver atendimentos ligados ao serviço."""
+    d = db()
+    s = d.execute("SELECT nome FROM servicos WHERE id=?", (i,)).fetchone()
+    if not s:
+        return redirect(url_for("servicos"))
+    if request.form.get("confirmo") != "sim":
+        flash("Confirme que entende que a exclusão é permanente.")
+        return redirect(url_for("servicos"))
+    n = d.execute("SELECT COUNT(*) FROM agendamentos WHERE servico_id=?", (i,)).fetchone()[0]
+    if n:
+        flash(f"“{s['nome']}” tem {n} atendimento(s) no histórico e nas finanças, por isso não foi excluído. Mantenha-o desativado.")
+        return redirect(url_for("servicos"))
+    d.execute("DELETE FROM servicos WHERE id=?", (i,))
+    d.commit()
+    flash(f"“{s['nome']}” foi excluído definitivamente.")
     return redirect(url_for("servicos"))
 
 
@@ -575,7 +611,7 @@ def servico_excluir(i):
 @app.route("/sad")
 def sad():
     lista = db().execute("SELECT id, nome FROM servicos WHERE ativo=1 ORDER BY nome").fetchall()
-    return render_template("sad.html", servicos=lista, dias=DIAS)
+    return render_template("sad.html", servicos=lista, dias=DIAS, av=avaliar_catalogo())
 
 
 ESCALA_AHP = [
@@ -1369,8 +1405,10 @@ def validar_horario_manual(d, data_txt, hora_txt, duracao_h, excluir_id=None, fl
         a_ini = minutos_horario(ag["hora"])
         a_fim = a_ini + round(float(ag["horas"] or 0) * 60)
         if inicio < a_fim and fim_ > a_ini:
-            return (f"Esse horário conflita com outro atendimento "
-                    f"({formatar_horario(a_ini)} às {formatar_horario(a_fim)})."), []
+            return (
+                f"Esse horário conflita com outro atendimento "
+                f"({formatar_horario(a_ini)} às {formatar_horario(a_fim)})."
+            ), []
     cfg = ler_config()
     ini_exp, fim_exp, alm_ativo, alm_ini, alm_fim, aplicado = regras_para_dia(
         dia.isoformat(), cfg, flexibilizacao, dia_alvo=dia.isoformat()
@@ -1817,7 +1855,7 @@ def resumo(ini, fim_):
     rank = d.execute(
         """SELECT s.nome, COUNT(a.id) AS qtd, COALESCE(SUM(a.preco),0) AS total FROM servicos s
         LEFT JOIN agendamentos a ON a.servico_id=s.id AND a.status='concluido' AND a.data BETWEEN ? AND ?
-        WHERE s.ativo=1 GROUP BY s.id ORDER BY qtd DESC, s.nome""",
+        GROUP BY s.id HAVING s.ativo=1 OR COUNT(a.id)>0 ORDER BY qtd DESC, s.nome""",
         (ini, fim_),
     ).fetchall()
     return dict(
@@ -1932,6 +1970,273 @@ def gastos():
         categorias=CATEGORIAS,
         hoje=date.today().isoformat(),
     )
+
+
+# ---------- AVALIAÇÃO DOS SERVIÇOS (MÉTODO SIMPLEX) ----------
+# Formulação por serviço (no geral):
+#   max sum((preco_i - custo_i) * x_i)
+#   sujeito a:
+#     sum(horas_i * x_i) <= horas_disponiveis
+#     x_i >= min_i  e  x_i <= max_i
+#     sum(x_manutencao) <= sum(x_alongamento)
+# Resolvido pelo método Simplex primal, alimentando o layout original (_avaliacao.html).
+
+SEMANAS_HISTORICO = 8
+MIN_CONCLUIDOS_SERVICO = 3
+
+
+def simplex(c, A, b, eps=1e-9):
+    """max c·x  sujeito a  A x <= b, x >= 0, com b >= 0. Regra de Bland (sem ciclos).
+    Devolve (x, z, duais): duais[i] = ganho de lucro por unidade extra do recurso i."""
+    m, n = len(A), len(c)
+    if m == 0:
+        x = [0.0] * n
+        return x, sum(float(c[j]) * x[j] for j in range(n)), []
+    T = [A[i][:] + [1.0 if j == i else 0.0 for j in range(m)] + [float(b[i])] for i in range(m)]
+    T.append([-float(v) for v in c] + [0.0] * (m + 1))
+    base = [n + i for i in range(m)]
+    while True:
+        col = next((j for j in range(n + m) if T[-1][j] < -eps), None)
+        if col is None:
+            break
+        lin = None
+        melhor = None
+        for i in range(m):
+            if T[i][col] > eps:
+                r = T[i][-1] / T[i][col]
+                if lin is None or r < melhor - eps or (abs(r - melhor) <= eps and base[i] < base[lin]):
+                    lin, melhor = i, r
+        if lin is None:
+            raise ValueError("problema ilimitado")
+        p = T[lin][col]
+        T[lin] = [v / p for v in T[lin]]
+        for i in range(m + 1):
+            if i != lin and abs(T[i][col]) > eps:
+                f = T[i][col]
+                T[i] = [a - f * q for a, q in zip(T[i], T[lin])]
+        base[lin] = col
+    x = [0.0] * n
+    for i, j in enumerate(base):
+        if j < n:
+            x[j] = max(0.0, T[i][-1])
+    return x, T[-1][-1], [T[-1][n + i] for i in range(m)]
+
+
+def _janela_semanas_completas(hoje=None, n_semanas=SEMANAS_HISTORICO):
+    """Últimas n_semanas completas (segunda a domingo), encerrando no domingo anterior à semana atual."""
+    ref = hoje or date.today()
+    inicio_semana_atual = ref - timedelta(days=ref.weekday())
+    fim_ultima_completa = inicio_semana_atual - timedelta(days=1)
+    inicio_janela = fim_ultima_completa - timedelta(days=n_semanas * 7 - 1)
+    return inicio_janela.isoformat(), fim_ultima_completa.isoformat(), n_semanas
+
+
+def resolver(itens, horas, horas_conteudo):
+    """itens: dicts com lucro, h, min, max, apl (alongamento), man (manutenção).
+    Devolve (quantidades, valor_da_hora) ou None se os mínimos não cabem nas horas."""
+    n = len(itens)
+    if n == 0:
+        return [], 0.0
+    lo = [i["min"] for i in itens]
+    ub = [max(i["max"], i["min"]) for i in itens]
+    A = [[i["h"] for i in itens]]
+    b = [horas - horas_conteudo - sum(i["h"] * i["min"] for i in itens)]
+    for k in range(n):
+        A.append([1.0 if j == k else 0.0 for j in range(n)])
+        b.append(ub[k] - lo[k])
+    ap = [k for k, i in enumerate(itens) if i["apl"]]
+    mk = [k for k, i in enumerate(itens) if i["man"]]
+    if ap and mk:
+        A.append([-1.0 if k in ap else 1.0 if k in mk else 0.0 for k in range(n)])
+        b.append(sum(lo[k] for k in ap) - sum(lo[k] for k in mk))
+    if min(b) < -1e-9:
+        return None
+    y, _, duais = simplex([i["lucro"] for i in itens], A, b)
+    return [lo[k] + y[k] for k in range(n)], duais[0]
+
+
+def _num(txt, padrao=None):
+    try:
+        v = float(str(txt).replace(",", ".").strip())
+    except (TypeError, ValueError):
+        return padrao
+    return v if v >= 0 else padrao
+
+
+def _min(hhmm):
+    h, m = hhmm.split(":")
+    return int(h) * 60 + int(m)
+
+
+def _capacidade(cfg):
+    dia = _min(cfg["hora_fim"]) - _min(cfg["hora_inicio"])
+    if cfg["almoco_ativo"] == "1":
+        dia -= _min(cfg["almoco_fim"]) - _min(cfg["almoco_inicio"])
+    return max(dia, 0) / 60 * len(cfg["dias_funcionamento"])
+
+
+def _ler(chave):
+    row = db().execute("SELECT valor FROM config WHERE chave=?", (chave,)).fetchone()
+    return json.loads(row[0]) if row else {}
+
+
+def _gravar(chave, valor):
+    db().execute(
+        "INSERT INTO config(chave, valor) VALUES(?, ?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor",
+        (chave, json.dumps(valor)),
+    )
+
+
+@app.post("/servicos/avaliacao/decidir")
+def decidir_avaliacao():
+    """Uma decisão para TODAS as sugestões pendentes: aceitar tudo, ignorar tudo ou aplicar só as marcadas."""
+    d, f = db(), request.form
+    dec, acao = _ler("catalogo_decisoes"), f.get("acao")
+    marcados, removidos, aceitas, ignoradas = set(f.getlist("sel")), 0, 0, 0
+    if acao == "desfazer":
+        dec = {k: v for k, v in dec.items() if "aceita" in v}
+    else:
+        for item in f.getlist("pend"):
+            sid, _, status = item.partition(":")
+            if not sid.isdigit() or status not in ("priorizar", "repensar"):
+                continue
+            if acao == "aceitar" or (acao == "aplicar" and sid in marcados):
+                if status == "repensar":
+                    desativar_servico(d, int(sid), "Baixa frequência de pedidos")
+                    removidos += 1
+                else:
+                    dec[sid] = {"aceita": status}
+                    aceitas += 1
+            else:
+                dec[sid] = {"ignorada": status}
+                ignoradas += 1
+        flash(
+            f"Sugestões aceitas: {aceitas + removidos} ({removidos} serviço(s) desativado(s); continuam cadastrados). Ignoradas: {ignoradas}."
+        )
+    _gravar("catalogo_decisoes", dec)
+    d.commit()
+    return redirect(request.referrer or url_for("servicos"))
+
+
+def avaliar_catalogo():
+    d = db()
+    servicos = d.execute("SELECT * FROM servicos WHERE ativo=1 ORDER BY nome").fetchall()
+    par, dec = _ler("catalogo_param"), _ler("catalogo_decisoes")
+
+    desde, ate, n_semanas = _janela_semanas_completas()
+    horas_hist, concluidos_srv = defaultdict(list), defaultdict(int)
+    for r in d.execute(
+        "SELECT servico_id, data, horas FROM agendamentos WHERE status = 'concluido' AND data BETWEEN ? AND ?",
+        (desde, ate),
+    ).fetchall():
+        concluidos_srv[r["servico_id"]] += 1
+        if r["horas"] and float(r["horas"]) > 0:
+            horas_hist[r["servico_id"]].append(float(r["horas"]))
+
+    itens, conteudo = [], None
+    for s in servicos:
+        hs = horas_hist.get(s["id"])
+        if hs:
+            h, fonte = sum(hs) / len(hs), f"média de {len(hs)} concluídos"
+        else:
+            vs = [v for v in niveis_servico(s).values() if v]
+            h, fonte = (sum(vs) / len(vs) if vs else 1.0), "média dos níveis"
+        if (s["preco"] or 0) <= 0:
+            conteudo = conteudo or dict(nome=s["nome"], h=h, custo=float(s["custo"] or 0))
+            continue
+
+        total_concl = concluidos_srv[s["id"]]
+        media_sem = total_concl / float(n_semanas) if n_semanas > 0 else 0.0
+        hist_suficiente = total_concl >= MIN_CONCLUIDOS_SERVICO
+
+        p = par.get("servicos", {}).get(str(s["id"]), {})
+        mx = p.get("max")
+        if mx is None:
+            mx = media_sem
+
+        nome = s["nome"].casefold()
+        itens.append(
+            dict(
+                id=s["id"],
+                nome=s["nome"],
+                lucro=float(s["preco"]) - float(s["custo"] or 0),
+                h=h or 1.0,
+                fonte=fonte,
+                min=p.get("min") or 0.0,
+                max=float(mx),
+                total_concluidos=total_concl,
+                historico_suficiente=hist_suficiente,
+                apl="alongamento" in nome,
+                man="manuten" in nome,
+            )
+        )
+
+    capacidade = _capacidade(ler_config())
+    horas = par.get("horas") or capacidade
+    n_conteudo = par.get("conteudo", 1.0)
+    h_conteudo = (conteudo["h"] if conteudo else 0) * n_conteudo
+
+    av = dict(
+        erro=None,
+        horas=horas,
+        capacidade=capacidade,
+        par_horas=par.get("horas"),
+        n_conteudo=n_conteudo,
+        conteudo=conteudo,
+        meta=meta_salario(),
+        lucro_sem=0.0,
+        lucro_mes=0.0,
+        valor_hora=0.0,
+        linhas=[],
+    )
+    res = resolver(itens, horas, h_conteudo) if itens else None
+    if not itens:
+        av["erro"] = "Nenhum serviço com preço cadastrado para avaliar."
+    elif res is None:
+        av["erro"] = (
+            "As horas disponíveis não cobrem os mínimos informados (mais as horas de conteúdo). "
+            "Aumente as horas por semana ou reduza algum mínimo."
+        )
+    qtds = res[0] if res else [None] * len(itens)
+    if res:
+        av["valor_hora"] = res[1]
+        av["lucro_sem"] = sum(i["lucro"] * q for i, q in zip(itens, qtds)) - (
+            conteudo["custo"] * n_conteudo if conteudo else 0
+        )
+        av["lucro_mes"] = av["lucro_sem"] * 52 / 12
+
+    for idx, (i, q) in enumerate(zip(itens, qtds)):
+        if q is None:
+            st = ""
+        elif i["lucro"] < 0:
+            st = "repensar"
+        elif not i["historico_suficiente"]:
+            st = ""
+        elif q < 0.05:
+            sem_este = [outro for j, outro in enumerate(itens) if j != idx]
+            res_b = resolver(sem_este, horas, h_conteudo) if sem_este else ([], 0.0)
+            lucro_b = (
+                sum(o["lucro"] * qb for o, qb in zip(sem_este, res_b[0]))
+                - (conteudo["custo"] * n_conteudo if conteudo else 0)
+                if res_b is not None
+                else av["lucro_sem"]
+            )
+            if i["max"] <= 0.5 and lucro_b >= av["lucro_sem"] - 1e-6:
+                st = "repensar"
+            else:
+                st = "manter"
+        elif i["max"] > 0 and q >= i["max"] - 0.05:
+            st = "priorizar"
+        else:
+            st = "manter"
+
+        dd = dec.get(str(i["id"]), {})
+        decisao = None
+        if st in ("priorizar", "repensar"):
+            decisao = "ignorada" if dd.get("ignorada") == st else "aceita" if dd.get("aceita") == st else "pendente"
+        av["linhas"].append(dict(i, qtd=q, status=st, decisao=decisao, lucro_h=i["lucro"] / i["h"]))
+    av["linhas"].sort(key=lambda r: -r["lucro_h"])
+    return av
 
 
 init_db()

@@ -34,12 +34,7 @@
 </section>
 
 <div class="passo"><span class="n">5</span>Serviços: manter ou priorizar</div>
-<section class="card painel" aria-labelledby="s-serv">
-  <div class="row sp"><b id="s-serv">Avaliação dos serviços</b>{{ fase() }}</div>
-  <ul class="lista-sad">{% for s in servicos %}<li><span>{{s.nome}}</span><span class="tag neutro">Sem avaliação</span></li>{% endfor %}</ul>
-  {{ decisao() }}
-  <a href="/servicos">Ir para Serviços</a>
-</section>
+{% include "_avaliacao.html" %}
 
 <div class="passo"><span class="n">6</span>Previsão e sazonalidade</div>
 <section class="card painel" aria-labelledby="s-prev">
