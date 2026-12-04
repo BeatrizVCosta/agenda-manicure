@@ -13,10 +13,10 @@
 </div>
 
 <section class="card meta" aria-labelledby="meta-t">
-  <div class="row sp"><b id="meta-t">Meta de salário do mês</b><span class="num">{{meta|brl}}</span></div>
+  <div class="row sp"><b id="meta-t">Meta de salário do mês ({{rotulo_mes}})</b><span class="num">{{meta|brl}}</span></div>
   <div class="barra grossa" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{progresso|round|int}}" aria-label="Lucro do mês em relação à meta de salário"><i class="{{'ok' if not falta}}" style="width:{{progresso|round(1)}}%"></i></div>
-  <p class="meta-txt">{% if falta %}Faltam <b>{{falta|brl}}</b> de lucro para atingir a meta.{% else %}Meta atingida. Sobram <b>{{acima|brl}}</b> para a reserva da empresa.{% endif %}</p>
-  <small>Lucro deste mês: {{lucro_mes|brl}}. A meta é mensal e não depende do período filtrado acima.</small>
+  <p class="meta-txt">{% if falta %}Faltam <b>{{falta|brl}}</b> de lucro para atingir a meta em {{rotulo_mes}}.{% else %}Meta atingida em {{rotulo_mes}}. Sobram <b>{{acima|brl}}</b> para a reserva da empresa.{% endif %}</p>
+  <small>Lucro apurado em {{rotulo_mes}}: {{lucro_mes|brl}}. A meta é mensal e acompanha o mês da data inicial filtrada.</small>
   <details class="ref"><summary>Ajustar meta de salário</summary>
     <form method="post" action="/financas/meta">
       <label for="meta">Nova meta mensal (R$)</label>
