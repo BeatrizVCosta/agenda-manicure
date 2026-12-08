@@ -284,22 +284,59 @@ def fim(a):
 def dashboard():
     d = db()
     hoje = date.today()
-    primeiro_dia = hoje.replace(day=1)
+    inicio_semana = hoje - timedelta(days=hoje.weekday())
+    fim_semana = inicio_semana + timedelta(days=6)
 
-    if hoje.month == 12:
-        proximo_mes = date(hoje.year + 1, 1, 1)
-    else:
-        proximo_mes = date(hoje.year, hoje.month + 1, 1)
+    # 1. Meta mensal (único indicador mensal em destaque no dashboard)
+    m_ini = hoje.replace(day=1)
+    m_fim = (m_ini.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+    lucro_mes = resumo(m_ini.isoformat(), m_fim.isoformat())["lucro"]
+    meta = meta_salario()
+    falta_meta = max(meta - lucro_mes, 0.0)
+    acima_meta = max(lucro_mes - meta, 0.0)
+    progresso_meta = round(min(max(lucro_mes, 0.0) / meta * 100, 100.0), 1) if meta > 0 else 0.0
 
-    concluidos = d.execute(
+    # 2. Indicadores financeiros da semana atual
+    fin_semana = resumo(inicio_semana.isoformat(), fim_semana.isoformat())
+    gastos_semana_rows = d.execute(
+        """
+        SELECT COALESCE(categoria, 'Outros') AS cat, COALESCE(SUM(valor), 0) AS total
+        FROM despesas
+        WHERE data BETWEEN ? AND ?
+        GROUP BY COALESCE(categoria, 'Outros')
+        """,
+        (inicio_semana.isoformat(), fim_semana.isoformat()),
+    ).fetchall()
+    gastos_por_cat_semana = {r["cat"]: float(r["total"]) for r in gastos_semana_rows}
+
+    # Série diária da semana (receita concluída e horas concluídas por dia)
+    dias_semana_labels = []
+    receita_dia_semana = []
+    horas_dia_semana = []
+    for idx in range(7):
+        dia_dt = inicio_semana + timedelta(days=idx)
+        dia_iso = dia_dt.isoformat()
+        dias_semana_labels.append(f"{DIAS[idx][:3]} {dia_dt:%d/%m}")
+        row_dia = d.execute(
+            """
+            SELECT COALESCE(SUM(preco), 0) AS rec, COALESCE(SUM(horas), 0) AS hrs
+            FROM agendamentos
+            WHERE data = ? AND status = 'concluido'
+            """,
+            (dia_iso,),
+        ).fetchone()
+        receita_dia_semana.append(round(float(row_dia["rec"] or 0), 2))
+        horas_dia_semana.append(round(float(row_dia["hrs"] or 0), 2))
+
+    concluidos_semana = d.execute(
         """
         SELECT COUNT(*) AS total
         FROM agendamentos
         WHERE status = 'concluido'
-        AND data >= ? AND data < ?
+        AND data BETWEEN ? AND ?
         """,
-        (primeiro_dia.isoformat(), proximo_mes.isoformat()),
-    ).fetchone()
+        (inicio_semana.isoformat(), fim_semana.isoformat()),
+    ).fetchone()["total"]
 
     futuros = d.execute(
         """
@@ -309,10 +346,7 @@ def dashboard():
         AND data >= ?
         """,
         (hoje.isoformat(),),
-    ).fetchone()
-
-    inicio_semana = hoje - timedelta(days=hoje.weekday())
-    fim_semana = inicio_semana + timedelta(days=6)
+    ).fetchone()["total"]
 
     horas_semana = d.execute(
         """
@@ -322,7 +356,7 @@ def dashboard():
         AND data BETWEEN ? AND ?
         """,
         (inicio_semana.isoformat(), fim_semana.isoformat()),
-    ).fetchone()
+    ).fetchone()["total"]
 
     total_hoje = d.execute(
         """
@@ -332,7 +366,7 @@ def dashboard():
         AND COALESCE(status, 'agendado') != 'cancelado'
         """,
         (hoje.isoformat(),),
-    ).fetchone()
+    ).fetchone()["total"]
 
     agenda_hoje = d.execute(
         """
@@ -369,29 +403,21 @@ def dashboard():
         AND COALESCE(status, 'agendado') != 'cancelado'
         ORDER BY data, hora
         """,
-        (
-            inicio_semana.isoformat(),
-            (inicio_semana + timedelta(days=6)).isoformat(),
-        ),
+        (inicio_semana.isoformat(), fim_semana.isoformat()),
     ).fetchall()
 
     horarios_por_dia = {}
-
     for ag in agendamentos_semana:
         data_ag = date.fromisoformat(ag["data"])
         dia_numero = data_ag.weekday()
-
         if dia_numero == 6:
             continue
-
         hora_inicio = datetime.strptime(ag["hora"][:5], "%H:%M")
         duracao_minutos = round(float(ag["horas"] or 0) * 60)
         hora_fim = hora_inicio + timedelta(minutes=duracao_minutos)
-
         horarios_por_dia.setdefault(dia_numero, []).append((hora_inicio, hora_fim))
 
     rotina_semana = []
-
     for nome_dia, numero_dia in dias_rotina:
         if numero_dia == 6:
             informacao = "Descanso"
@@ -415,7 +441,6 @@ def dashboard():
         rotina_semana.append({"dia": nome_dia, "informacao": informacao})
 
     cfg = ler_config()
-
     historico = d.execute(
         """
         SELECT data, SUM(horas) AS horas
@@ -438,23 +463,155 @@ def dashboard():
         melhor_dia = min(medias, key=medias.get)
         data_conteudo = inicio_semana + timedelta(days=melhor_dia)
         dia_conteudo = (
-            f"{DIAS[melhor_dia]} ({data_conteudo:%d/%m}) "
-            f"é o dia recomendado para produção de conteúdo "
-            f"nesta semana, com média de "
-            f"{medias[melhor_dia]:.1f} horas ocupadas."
+            f"{DIAS[melhor_dia]} ({data_conteudo:%d/%m}) · média {medias[melhor_dia]:.1f}h ocupadas"
         )
     else:
-        dia_conteudo = (
-            "Ainda não há histórico suficiente para recomendar "
-            "um dia de produção de conteúdo."
-        )
+        dia_conteudo = "Sem histórico suficiente para indicar dia de conteúdo."
+
     sugestoes_dashboard = sugerir_oportunidades_dashboard()
+
+    # 3. Dados dos serviços para a Matriz BCG interativa
+    avaliacao_cat = avaliar_catalogo()
+    bcg_servicos = []
+    for item in avaliacao_cat.get("linhas", []):
+        preco_v = float(item.get("preco") or 0.0)
+        custo_v = float(item.get("custo") or 0.0)
+        lucro_v = max(0.0, preco_v - custo_v)
+        bcg_servicos.append({
+            "id": item["id"],
+            "nome": item["nome"],
+            "preco": round(preco_v, 2),
+            "custo": round(custo_v, 2),
+            "lucro": round(lucro_v, 2),
+            "lucro_h": round(float(item.get("lucro_h") or 0.0), 2),
+            "duracao_h": round(float(item.get("h") or 0.0), 2),
+            "duracao_fmt": formatar_duracao_hmm(item.get("h") or 0),
+            "concluidos": int(item.get("total_concluidos") or 0),
+            "fonte": item.get("fonte") or "referência",
+            "status": item.get("status") or "manter",
+        })
+
+   # 4. Calendário mensal de intensidade com seleção de mês
+    meses_rows = d.execute(
+        """
+        SELECT DISTINCT substr(data, 1, 7) AS ym
+        FROM agendamentos
+        WHERE COALESCE(status, 'agendado') != 'cancelado'
+        AND data IS NOT NULL AND length(data) >= 7
+        ORDER BY ym DESC
+        """
+    ).fetchall()
+    ym_atual = hoje.strftime("%Y-%m")
+    meses_codigos = [r["ym"] for r in meses_rows if r["ym"]]
+    if ym_atual not in meses_codigos:
+        meses_codigos.insert(0, ym_atual)
+    meses_codigos = sorted(set(meses_codigos), reverse=True)
+
+    nomes_mes = {
+        1: "Janeiro", 2: "Fevereiro", 3: "Março", 4: "Abril",
+        5: "Maio", 6: "Junho", 7: "Julho", 8: "Agosto",
+        9: "Setembro", 10: "Outubro", 11: "Novembro", 12: "Dezembro",
+    }
+
+    heat_por_mes = {}
+    heat_meses = []
+
+    for ym in meses_codigos:
+        ano_m, mes_m = map(int, ym.split("-"))
+        m_ini_c = date(ano_m, mes_m, 1)
+        m_fim_c = (m_ini_c.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+
+        rows_m = d.execute(
+            """
+            SELECT
+                data,
+                COUNT(*) AS qtd_atend,
+                COALESCE(SUM(horas), 0) AS horas_dia,
+                COALESCE(SUM(preco), 0) AS rec_dia
+            FROM agendamentos
+            WHERE data BETWEEN ? AND ?
+            AND COALESCE(status, 'agendado') != 'cancelado'
+            GROUP BY data
+            """,
+            (m_ini_c.isoformat(), m_fim_c.isoformat()),
+        ).fetchall()
+        mapa_m = {r["data"]: dict(r) for r in rows_m}
+        max_h_m = max([float(r["horas_dia"] or 0) for r in rows_m] + [1.0])
+
+        dias_grade = [None] * m_ini_c.weekday()
+        qtd_dias_m = (m_fim_c - m_ini_c).days + 1
+        for off in range(qtd_dias_m):
+            dt_d = m_ini_c + timedelta(days=off)
+            iso_d = dt_d.isoformat()
+            info_d = mapa_m.get(iso_d, {})
+            qtd_a = int(info_d.get("qtd_atend") or 0)
+            hrs_d = round(float(info_d.get("horas_dia") or 0.0), 4)
+            rec_d = round(float(info_d.get("rec_dia") or 0.0), 2)
+
+            if hrs_d <= 0 and qtd_a == 0:
+                nivel = 0
+            else:
+                razao = hrs_d / max_h_m
+                if razao >= 0.75:
+                    nivel = 4
+                elif razao >= 0.50:
+                    nivel = 3
+                elif razao >= 0.25:
+                    nivel = 2
+                else:
+                    nivel = 1
+
+            dias_grade.append({
+                "data": iso_d,
+                "dia_num": dt_d.day,
+                "rotulo": f"{dt_d:%d/%m} ({DIAS[dt_d.weekday()][:3]})",
+                "atendimentos": qtd_a,
+                "horas": hrs_d,
+                "receita": rec_d,
+                "nivel": nivel,
+                "eh_hoje": dt_d == hoje,
+            })
+
+        heat_por_mes[ym] = dias_grade
+        heat_meses.append({
+            "ym": ym,
+            "rotulo": f"{nomes_mes.get(mes_m, f'{mes_m:02d}')}/{ano_m}",
+        })
+
+    dash_dados = {
+        "semana_rotulo": f"{inicio_semana:%d/%m} a {fim_semana:%d/%m}",
+        "receita_semana": round(float(fin_semana["rec"] or 0), 2),
+        "custos_materiais_semana": round(float(fin_semana["cus"] or 0), 2),
+        "despesas_semana": round(float(fin_semana["desp"] or 0), 2),
+        "lucro_semana": round(float(fin_semana["lucro"] or 0), 2),
+        "gastos_categorias_semana": gastos_por_cat_semana,
+        "dias_labels": dias_semana_labels,
+        "receita_dia": receita_dia_semana,
+        "horas_dia": horas_dia_semana,
+        "meta_mensal": round(float(meta or 0), 2),
+        "lucro_mes": round(float(lucro_mes or 0), 2),
+        "progresso_meta": progresso_meta,
+        "bcg_servicos": bcg_servicos,
+        "heat_mes_padrao": ym_atual,
+        "heat_meses": heat_meses,
+        "heat_por_mes": heat_por_mes,
+    }
+
     return render_template(
         "dashboard.html",
-        concluidos_mes=concluidos["total"],
-        futuros=futuros["total"],
-        horas_semana=horas_semana["total"],
-        total_hoje=total_hoje["total"],
+        semana_rotulo=f"{inicio_semana:%d/%m} a {fim_semana:%d/%m}",
+        concluidos_semana=concluidos_semana,
+        futuros=futuros,
+        horas_semana=horas_semana,
+        lucro_semana=fin_semana["lucro"],
+        receita_semana=fin_semana["rec"],
+        gasto_total_semana=fin_semana["cus"] + fin_semana["desp"],
+        meta=meta,
+        lucro_mes=lucro_mes,
+        falta_meta=falta_meta,
+        acima_meta=acima_meta,
+        progresso_meta=progresso_meta,
+        total_hoje=total_hoje,
         agenda_hoje=agenda_hoje,
         rotina_semana=rotina_semana,
         dia_conteudo=dia_conteudo,
@@ -462,8 +619,9 @@ def dashboard():
         sugestao_hoje=sugestoes_dashboard["hoje"],
         oportunidades_semana=sugestoes_dashboard["semana"],
         todas_oportunidades=sugestoes_dashboard["todas"],
+        bcg_servicos=bcg_servicos,
+        dash_dados_json=json.dumps(dash_dados, ensure_ascii=False),
     )
-
 
 # ---------- AGENDA ----------
 @app.route("/agenda")
@@ -1889,13 +2047,6 @@ def meta_salario():
 def financas():
     d = db()
     p, ini, fim_ = periodo()
-    ini_dt = date.fromisoformat(ini)
-    m_ini = ini_dt.replace(day=1)
-    m_fim = (m_ini.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
-
-    lucro_mes = resumo(m_ini.isoformat(), m_fim.isoformat())["lucro"]
-    meta = meta_salario()
-
     gastos_lista = d.execute(
         "SELECT *, COALESCE(categoria,'Outros') AS cat FROM despesas WHERE data BETWEEN ? AND ? ORDER BY data DESC, id DESC",
         (ini, fim_),
@@ -1908,13 +2059,6 @@ def financas():
         p=p,
         ini=ini,
         fim=fim_,
-        rotulo_mes=f"{m_ini:%m/%Y}",
-        r=resumo(ini, fim_),
-        meta=meta,
-        lucro_mes=lucro_mes,
-        falta=max(meta - lucro_mes, 0),
-        acima=max(lucro_mes - meta, 0),
-        progresso=min(max(lucro_mes, 0) / meta * 100, 100) if meta > 0 else 0,
         gastos_lista=gastos_lista,
         gastos_total=gastos_total,
         gastos_estoque=gastos_estoque,

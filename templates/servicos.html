@@ -1,237 +1,501 @@
 {% extends "base.html" %}
-{% macro form(s) %}
-{% set nv = (s|niveis_horas) if s else {} %}
-{% set opcoes_duracao = [
-  (0.5, "0:30"), (0.75, "0:45"), (1.0, "1:00"), (1.25, "1:15"),
-  (1.5, "1:30"), (1.75, "1:45"), (2.0, "2:00"), (2.25, "2:15"),
-  (2.5, "2:30"), (2.75, "2:45"), (3.0, "3:00"), (3.5, "3:30"),
-  (4.0, "4:00"), (4.5, "4:30"), (5.0, "5:00")
-] %}
-<form method="post" action="/servicos/salvar">
-  {% if s %}<input type="hidden" name="id" value="{{ s.id }}">{% endif %}
-  <label>Nome</label>
-  <input name="nome" required value="{{ s.nome if s else '' }}">
-  <div class="grid">
-    <div>
-      <label>Preço (R$)</label>
-      <input name="preco" type="number" step="0.01" min="0" required value="{{ s.preco if s else '' }}">
-    </div>
-    <div>
-      <label>Custo direto (R$)</label>
-      <input name="custo" type="number" step="0.01" min="0" required value="{{ s.custo if s else '' }}">
-    </div>
-  </div>
-  <label>Duração por nível de complexidade (H:MM)</label>
-  <div class="grid">
-    {% for n in [1, 2, 3, 4] %}
-    {% set val_atual = nv.get(n) %}
-    <div>
-      <label>Nível {{ n }}{{ ' (padrão)' if n == 1 }}</label>
-      <select name="horas_n{{ n }}" {{ 'required' if n == 1 }}>
-        {% if n > 1 %}
-        <option value="" {{ 'selected' if not val_atual }}>Bloqueado</option>
-        {% endif %}
-        {% for horas_num, rotulo_hmm in opcoes_duracao %}
-        {% set selecionado = val_atual is not none and ((val_atual - horas_num)|abs < 0.01) %}
-        <option value="{{ horas_num }}" {{ 'selected' if selecionado }}>{{ rotulo_hmm }}</option>
-        {% endfor %}
-      </select>
-    </div>
-    {% endfor %}
-  </div>
-  <small>Níveis marcados como "Bloqueado" não aparecem disponíveis no agendamento. Você pode alterar preços, custos e durações quando quiser.</small>
-  <br><button class="btn" style="margin-top:10px">Salvar</button>
-</form>
-{% endmacro %}
-
-{% macro faixa(s) %}
-{% set vs = (s|niveis_horas).values()|select|list %}
-{% if vs %}{{ vs|min|h_br }}{% if vs|max != vs|min %} a {{ vs|max|h_br }}{% endif %}{% endif %}
-{% endmacro %}
-
 {% block c %}
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
 <style>
-.serv .preco{font-weight:800;color:var(--rose-d)}
-.serv .meta{color:#8a6f75;font-size:.9rem;margin:2px 0 8px}
-.acoes-linha{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
-.acao[open]{flex-basis:100%}
-.acao summary{list-style:none;cursor:pointer;padding:6px 12px;border-radius:10px;background:var(--rosa);color:var(--rose-d);font-weight:700;font-size:.85rem}
-.acao summary::-webkit-details-marker{display:none}
-.serv.inativo{background:var(--bg);border-left-color:#c9b5b8}
-.serv.inativo b{color:#7a6368}
-.sad-resumo{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:12px}
-.sad-kpi{background:var(--bg);border-radius:12px;padding:10px 12px}
-.sad-kpi small{display:block;color:#8a6f75;font-size:.78rem}
-.sad-kpi b{font-size:1.05rem;color:var(--rose-d)}
-.sad-item{border-left:4px solid var(--ouro,#c99b4e);margin-bottom:10px}
-.sad-item.priorizar{border-left-color:#2e7d5b}
-.sad-item.repensar{border-left-color:#b85d43}
-.tag.ok{background:#e4f2ec;color:#246348}
-.tag.alerta{background:#faece7;color:#8f3f29}
-.tag.neutro{background:#f1ecec;color:#665559}
+  .srv-kpis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .srv-kpis .card {
+    margin-bottom: 0;
+    padding: 12px 14px;
+  }
+  .srv-kpi-val {
+    margin: 3px 0 1px;
+    color: var(--rose-d);
+    font-size: 1.28rem;
+    font-weight: 800;
+    line-height: 1.2;
+  }
+  .srv-kpis .card.destaque-ouro {
+    border-left-color: var(--ouro);
+    background: linear-gradient(180deg, #fdfaf2 0%, var(--surface) 100%);
+  }
+  .srv-kpis .card.destaque-ouro .srv-kpi-val {
+    color: #7a5a0c;
+  }
+  .alerta-preco-tempo {
+    margin-bottom: 12px;
+    border-left-color: var(--rose-d);
+    background: #fcf7f8;
+  }
+  .alerta-preco-tempo strong {
+    display: block;
+    color: var(--rose-d);
+    font-size: .92rem;
+    margin-bottom: 3px;
+  }
+  .grafico-srv {
+    position: relative;
+    height: 175px;
+    width: 100%;
+    margin-top: 8px;
+  }
+  .detalhe-srv {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: var(--rosa);
+    color: var(--rose-d);
+    font-size: .82rem;
+    font-weight: 600;
+  }
+  .item-avaliacao {
+    padding: 12px 0;
+    border-bottom: 1px solid #f0e6e7;
+    cursor: pointer;
+  }
+  .item-avaliacao:last-of-type { border-bottom: 0; }
+  .metricas-visuais {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .mini-metrica {
+    padding: 7px 9px;
+    border-radius: 9px;
+    background: var(--bg);
+    border: 1px solid #eee3e3;
+  }
+  .mini-metrica small {
+    display: block;
+    font-size: .7rem;
+    color: var(--muted);
+  }
+  .mini-metrica strong {
+    display: block;
+    font-size: .88rem;
+    color: var(--txt);
+    margin-top: 1px;
+  }
+  .mini-metrica .fonte-sub {
+    display: block;
+    font-size: .68rem;
+    color: var(--muted);
+    margin-top: 2px;
+    line-height: 1.2;
+  }
+  .trilha-mini {
+    height: 5px;
+    border-radius: 999px;
+    background: #eadfe1;
+    overflow: hidden;
+    margin-top: 5px;
+  }
+  .trilha-mini i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--rose);
+  }
+  .trilha-mini.ouro i { background: var(--ouro); }
+  .trilha-mini.suave i { background: #9c6b74; }
+  .trilha-mini.neutra i { background: #777074; }
+
+  .preco-custo-box {
+    margin-top: 8px;
+    padding: 7px 9px;
+    border-radius: 9px;
+    background: var(--bg);
+    border: 1px solid #eee3e3;
+  }
+  .barra-pc {
+    height: 8px;
+    border-radius: 999px;
+    background: #eadfe1;
+    overflow: hidden;
+    display: flex;
+    margin-top: 5px;
+  }
+  .barra-pc .lucro-seg { background: var(--rose); height: 100%; }
+  .barra-pc .custo-seg { background: #8f8488; height: 100%; }
+
+  /* Semáforo restrito exclusivamente às tags de recomendação e ao gráfico */
+  .tag.priorizar {
+    background: #dcf3e3;
+    color: #1f6b38;
+    border: 1px solid #a8dfc0;
+    font-weight: 750;
+  }
+  .tag.manter {
+    background: #fef3c7;
+    color: #925c07;
+    border: 1px solid #f6d57a;
+    font-weight: 750;
+  }
+  .tag.repensar {
+    background: #fde2e1;
+    color: #9e231b;
+    border: 1px solid #f5b3af;
+    font-weight: 750;
+  }
+
+  .detalhe-oculto {
+    display: none;
+    margin-top: 7px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: #faf6f7;
+    border: 1px dashed #d8c6ca;
+    font-size: .8rem;
+    color: var(--muted);
+  }
+  .item-avaliacao.aberto .detalhe-oculto { display: block; }
+  .legenda-semaforo {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  @media (max-width: 720px) {
+    .srv-kpis { grid-template-columns: 1fr; }
+    .metricas-visuais { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
 </style>
 
-<h2>Serviços</h2>
+<h2>Serviços e rentabilidade</h2>
 
-<div class="passo"><span class="n">1</span>Apoio à decisão: manter ou priorizar</div>
-<div class="card">
-  <p style="margin-top:0">
-    Avaliação baseada no histórico de atendimentos concluídos (demanda, custo direto, duração e lucro por hora).
-    <b>A decisão final é sempre sua:</b> nenhuma sugestão desativa um serviço sozinha, e você pode reativar qualquer serviço quando quiser.
-  </p>
-  {% if av.erro %}
-    <div class="zero">{{ av.erro }}</div>
-  {% else %}
-    <div class="sad-resumo">
-      <div class="sad-kpi"><small>Capacidade semanal</small><b>{{ av.capacidade|h_br }}</b></div>
-      <div class="sad-kpi"><small>Horas avaliadas / sem.</small><b>{{ av.horas|h_br }}</b></div>
-      <div class="sad-kpi"><small>Serviços avaliados</small><b>{{ av.linhas|length }}</b></div>
+{% if av.erro %}
+  <div class="card"><small>{{ av.erro }}</small></div>
+{% else %}
+  {% set ns = namespace(soma_lh=0.0, qtd_lh=0, max_lh=0.0, melhor_nome='', max_custo=1.0, max_concl=1, max_dur=1.0, soma_margem_pct=0.0) %}
+  {% for item in av.linhas %}
+    {% set lh_val = (item.lucro_h or 0)|float %}
+    {% set cst_val = (item.custo or 0)|float %}
+    {% set prc_val = (item.preco or 0)|float %}
+    {% set c_val = (item.total_concluidos or 0)|int %}
+    {% set d_val = (item.h or 0)|float %}
+    {% set m_pct = (((prc_val - cst_val) / prc_val) * 100) if prc_val > 0 else 0 %}
+    {% set ns.soma_lh = ns.soma_lh + lh_val %}
+    {% set ns.soma_margem_pct = ns.soma_margem_pct + m_pct %}
+    {% set ns.qtd_lh = ns.qtd_lh + 1 %}
+    {% if lh_val >= ns.max_lh %}
+      {% set ns.max_lh = lh_val %}
+      {% set ns.melhor_nome = item.nome %}
+    {% endif %}
+    {% if cst_val > ns.max_custo %}{% set ns.max_custo = cst_val %}{% endif %}
+    {% if c_val > ns.max_concl %}{% set ns.max_concl = c_val %}{% endif %}
+    {% if d_val > ns.max_dur %}{% set ns.max_dur = d_val %}{% endif %}
+  {% endfor %}
+  {% set media_retorno_hora = (ns.soma_lh / ns.qtd_lh) if ns.qtd_lh > 0 else 0.0 %}
+  {% set media_margem_pct = (ns.soma_margem_pct / ns.qtd_lh) if ns.qtd_lh > 0 else 0.0 %}
+  {% set limite_alerta_lh = media_retorno_hora * 0.65 %}
+
+  {% set alertas = namespace(itens=[]) %}
+  {% for item in av.linhas %}
+    {% set lh_val = (item.lucro_h or 0)|float %}
+    {% if lh_val < limite_alerta_lh %}
+      {% set _ = alertas.itens.append(item.nome ~ ' (' ~ (lh_val|brl) ~ '/h)') %}
+    {% endif %}
+  {% endfor %}
+
+  <div class="passo"><span class="n">1</span>Retorno e desempenho do catálogo</div>
+
+  <div class="srv-kpis">
+    <div class="card destaque-ouro">
+      <small>Retorno médio por hora</small>
+      <div class="srv-kpi-val">{{ media_retorno_hora|brl }}/h</div>
+      <small>Média líquida entre {{ ns.qtd_lh }} serviço(s)</small>
+    </div>
+    <div class="card">
+      <small>Mais rentável por hora</small>
+      <div class="srv-kpi-val">{{ ns.max_lh|brl }}/h</div>
+      <small>Carro-chefe: {{ ns.melhor_nome }}</small>
+    </div>
+    <div class="card">
+      <small>Margem líquida média</small>
+      <div class="srv-kpi-val">{{ '%.0f'|format(media_margem_pct) }}%</div>
+      <small>Sobra após custo de materiais</small>
+    </div>
+  </div>
+
+  {% if alertas.itens %}
+    <div class="card alerta-preco-tempo" role="status">
+      <strong>Atenção a preço ou tempo de atendimento</strong>
+      <small>
+        Abaixo da média de referência ({{ media_retorno_hora|brl }}/h): {{ alertas.itens|join(', ') }}.
+        Vale revisar o valor cobrado, o custo de material ou o tempo médio gasto em cadeira.
+      </small>
+    </div>
+  {% endif %}
+
+  <section class="card" style="margin-bottom:12px">
+    <div class="row sp">
+      <b style="color:var(--rose-d)">Retorno por hora (R$/h) por serviço</b>
+      <div class="legenda-semaforo">
+        <span class="tag priorizar">Priorizar</span>
+        <span class="tag manter">Manter</span>
+        <span class="tag repensar">Repensar</span>
+      </div>
+    </div>
+    <div class="grafico-srv">
+      <canvas id="graficoRetorno" aria-label="Retorno por hora de cada serviço"></canvas>
+    </div>
+    <div class="detalhe-srv" id="info-grafico">
+      Toque em uma barra do gráfico ou em um serviço abaixo para ver detalhes completos.
+    </div>
+  </section>
+
+  <form method="post" action="/servicos/avaliacao/decidir" class="card">
+    <div class="row sp" style="margin-bottom:4px">
+      <b style="color:var(--rose-d)">Recomendação por serviço</b>
+      <small>Ordenado por prioridade · toque no card para detalhes</small>
     </div>
 
-    <form method="post" action="/servicos/avaliacao/decidir">
-      {% for item in av.linhas %}
-      {% set st = item.status %}
-      <article class="card sad-item {{ st }}">
+    {% for item in av.linhas %}
+      {% set idx_val = (item.qtd or 0)|float %}
+      {% set lh_val = (item.lucro_h or 0)|float %}
+      {% set cst_val = (item.custo or 0)|float %}
+      {% set prc_val = (item.preco or 0)|float %}
+      {% set luc_val = (prc_val - cst_val) if (prc_val - cst_val) > 0 else 0.0 %}
+      {% set c_val = (item.total_concluidos or 0)|int %}
+      {% set d_val = (item.h or 0)|float %}
+
+      {% set pct_lh = ((lh_val / ns.max_lh) * 100)|round(1) if ns.max_lh > 0 else 0 %}
+      {% set pct_cst = ((cst_val / ns.max_custo) * 100)|round(1) if ns.max_custo > 0 else 0 %}
+      {% set pct_dur = ((d_val / ns.max_dur) * 100)|round(1) if ns.max_dur > 0 else 0 %}
+      {% set pct_concl = ((c_val / ns.max_concl) * 100)|round(1) if ns.max_concl > 0 else 0 %}
+
+      {% set pct_luc_pc = ((luc_val / prc_val) * 100)|round(0) if prc_val > 0 else 0 %}
+      {% set pct_cst_pc = (100 - (pct_luc_pc|int)) if prc_val > 0 else 100 %}
+
+      <div class="item-avaliacao" onclick="if(!event.target.closest('input,button,label')) this.classList.toggle('aberto')">
         <div class="row sp">
-          <div>
-            {% if st in ('priorizar', 'repensar') %}
-            <label style="display:inline-flex;align-items:center;gap:6px;font-weight:700;cursor:pointer">
-              <input type="checkbox" name="sel" value="{{ item.id }}" style="width:auto">
-              <span>{{ item.nome }}</span>
-            </label>
-            <input type="hidden" name="pend" value="{{ item.id }}:{{ st }}">
-            {% else %}
+          <div class="row">
+            {% if item.status in ('priorizar', 'repensar') %}
+              <input type="checkbox" name="sel" value="{{ item.id }}" style="width:18px;min-height:18px;margin:0" aria-label="Selecionar {{ item.nome }}">
+              <input type="hidden" name="pend" value="{{ item.id }}:{{ item.status }}">
+            {% endif %}
             <b>{{ item.nome }}</b>
-            {% endif %}
           </div>
-          <div>
-            {% if st == 'priorizar' %}
-              <span class="tag ok">Priorizar</span>
-            {% elif st == 'repensar' %}
-              <span class="tag alerta">Avaliar revisão / retirada</span>
-            {% elif st == 'manter' %}
-              <span class="tag neutro">Manter</span>
-            {% else %}
-              <span class="tag neutro">Aguardando histórico</span>
+          <div class="row">
+            {% if item.decisao %}
+              <span class="tag neutro">{{ item.decisao }}</span>
             {% endif %}
+            <span class="tag {{ item.status }}">
+              {% if item.status == 'priorizar' %}Priorizar{% elif item.status == 'manter' %}Manter{% else %}Repensar{% endif %}
+            </span>
           </div>
         </div>
-        <div class="meta">
-          Índice Simplex: <b>{{ '%.2f'|format(item.qtd) }}</b> ·
-          Lucro/h: <b>{{ item.lucro_h|brl }}</b> ·
-          Custo médio: <b>{{ item.custo|brl }}</b> ·
-          Duração ref.: <b>{{ item.h|h_br }}</b> ({{ item.fonte }}) ·
-          Concluídos: <b>{{ item.total_concluidos }}</b>
-        </div>
-        <small>{{ item.motivo_simplex }}</small>
-        {% if item.decisao %}
-          <div><small><i>Revisão marcada: {{ item.decisao }}</i></small></div>
-        {% endif %}
-      </article>
-      {% endfor %}
 
-      <div class="acoes-linha" style="margin-top:8px">
-        <button class="btn mini" name="acao" value="aplicar">Marcar selecionadas como aceitas</button>
-        <button class="btn mini cinza" name="acao" value="ignorar">Ignorar</button>
-        <button class="btn mini cinza" name="acao" value="aceitar">Aceitar todas</button>
-        <button class="btn mini cinza" name="acao" value="desfazer">Limpar marcações</button>
+        <div class="metricas-visuais">
+          <div class="mini-metrica">
+            <small>Lucro/h</small>
+            <strong>{{ lh_val|brl }}/h</strong>
+            <div class="trilha-mini ouro">
+              <i style="width:{{ pct_lh }}%"></i>
+            </div>
+          </div>
+
+          <div class="mini-metrica">
+            <small>Custo médio</small>
+            <strong>{{ cst_val|brl }}</strong>
+            <div class="trilha-mini neutra">
+              <i style="width:{{ pct_cst }}%"></i>
+            </div>
+          </div>
+
+          <div class="mini-metrica">
+            <small>Duração ref.</small>
+            <strong>{{ d_val|h_br }}</strong>
+            <span class="fonte-sub">{{ item.fonte or 'referência' }}</span>
+            <div class="trilha-mini suave">
+              <i style="width:{{ pct_dur }}%"></i>
+            </div>
+          </div>
+
+          <div class="mini-metrica">
+            <small>Concluídos</small>
+            <strong>{{ c_val }}</strong>
+            <div class="trilha-mini">
+              <i style="width:{{ pct_concl }}%"></i>
+            </div>
+          </div>
+        </div>
+
+        <div class="preco-custo-box">
+          <div class="row sp">
+            <small>Preço vs. Custo de material (Preço {{ prc_val|brl }})</small>
+            <small>Lucro {{ luc_val|brl }} ({{ pct_luc_pc }}%) · Material {{ cst_val|brl }} ({{ pct_cst_pc }}%)</small>
+          </div>
+          <div class="barra-pc" aria-hidden="true">
+            <div class="lucro-seg" style="width:{{ pct_luc_pc }}%"></div>
+            <div class="custo-seg" style="width:{{ pct_cst_pc }}%"></div>
+          </div>
+        </div>
+
+        <div style="margin-top:6px"><small>{{ item.motivo_simplex }}</small></div>
+
+        <div class="detalhe-oculto">
+          Pontuação de prioridade: {{ '%.2f'|format(idx_val) }} · Lucro líquido por atendimento: {{ luc_val|brl }}
+        </div>
       </div>
-    </form>
-  {% endif %}
-</div>
+    {% endfor %}
 
-<div class="passo"><span class="n">2</span>Cadastro e tempos (serviços ativos)</div>
-<details class="card">
-  <summary>Novo serviço</summary>
-  {{ form(none) }}
-</details>
+    <div class="row" style="margin-top:10px">
+      <button class="btn mini" name="acao" value="aplicar">Marcar selecionadas como aceitas</button>
+      <button class="btn mini cinza" name="acao" value="ignorar">Ignorar</button>
+      <button class="btn mini cinza" name="acao" value="aceitar">Aceitar todas</button>
+      <button class="btn mini cinza" name="acao" value="desfazer">Limpar marcações</button>
+    </div>
+  </form>
+{% endif %}
 
+<div class="passo"><span class="n">2</span>Catálogo de serviços ativos</div>
 {% for s in lista %}
-<article class="card serv">
-  <div class="row sp">
-    <b>{{ s.nome }}</b>
-    <span class="preco">{{ s.preco|brl }}</span>
-  </div>
-  <div class="meta">{{ faixa(s) }} · custo {{ s.custo|brl }}</div>
-  <div class="acoes-linha">
-    <details class="acao">
-      <summary>Editar</summary>
-      {{ form(s) }}
-    </details>
-    <details class="acao">
-      <summary>Desativar</summary>
-      <form method="post" action="/servicos/{{ s.id }}/desativar">
-        <small>Ele deixa de aparecer para novos agendamentos, mas continua cadastrado e você pode reativar quando quiser.</small>
-        <label>Motivo</label>
-        <select name="motivo" class="motivo">
+  {% set nv = s|niveis_horas %}
+  <div class="card">
+    <div class="row sp">
+      <b>{{ s.nome }}</b>
+      <span>{{ s.preco|brl }} · custo {{ s.custo|brl }}</span>
+    </div>
+    <small>
+      N1: {{ (nv[1] or 0)|h_br }}
+      {% if nv[2] %} · N2: {{ nv[2]|h_br }}{% endif %}
+      {% if nv[3] %} · N3: {{ nv[3]|h_br }}{% endif %}
+      {% if nv[4] %} · N4: {{ nv[4]|h_br }}{% endif %}
+    </small>
+    <details class="ref">
+      <summary>Editar ou desativar serviço</summary>
+      <form method="post" action="/servicos/salvar">
+        <input type="hidden" name="id" value="{{ s.id }}">
+        <label>Nome</label>
+        <input name="nome" value="{{ s.nome }}" required>
+        <div class="grid">
+          <div><label>Preço (R$)</label><input name="preco" type="number" step="0.01" value="{{ s.preco }}" required></div>
+          <div><label>Custo direto (R$)</label><input name="custo" type="number" step="0.01" value="{{ s.custo }}" required></div>
+        </div>
+        <div class="grid">
+          <div><label>Horas Nível 1</label><input name="horas_n1" type="number" step="any" value="{{ nv[1] or '' }}" required></div>
+          <div><label>Horas Nível 2</label><input name="horas_n2" type="number" step="any" value="{{ nv[2] or '' }}"></div>
+          <div><label>Horas Nível 3</label><input name="horas_n3" type="number" step="any" value="{{ nv[3] or '' }}"></div>
+          <div><label>Horas Nível 4</label><input name="horas_n4" type="number" step="any" value="{{ nv[4] or '' }}"></div>
+        </div>
+        <br><button class="btn mini">Salvar alterações</button>
+      </form>
+      <form method="post" action="/servicos/{{ s.id }}/desativar" style="margin-top:10px">
+        <label>Motivo para desativar</label>
+        <select name="motivo">
           {% for m in motivos %}<option>{{ m }}</option>{% endfor %}
           <option value="outro">Outro motivo</option>
         </select>
-        <input name="outro" class="outro" placeholder="Escreva o motivo" maxlength="120" hidden>
-        <br><button class="btn mini cinza" style="margin-top:8px">Desativar</button>
+        <input name="outro" placeholder="Se escolheu outro, informe aqui" style="margin-top:6px">
+        <br><button class="btn mini cinza" style="margin-top:6px">Desativar serviço</button>
       </form>
     </details>
   </div>
-</article>
-{% else %}
-<div class="zero">Nenhum serviço ativo. Cadastre um novo acima ou reative um serviço desativado.</div>
 {% endfor %}
 
-<details class="card">
-  <summary>Níveis de complexidade</summary>
-  <ul class="categorias">
-    {% for n, t in niveis.items() %}
-    <li><b>Nível {{ n }}</b><span>{{ t[0] }}{{ ' · ' ~ t[1] if t[1] }}</span></li>
-    {% endfor %}
-  </ul>
-  <small>O Nível 4 (3D) não se aplica a serviços sobre a unha natural. Níveis bloqueados não ficam disponíveis no agendamento.</small>
-</details>
+<div class="passo"><span class="n">3</span>Novo serviço</div>
+<form class="card" method="post" action="/servicos/salvar">
+  <label>Nome do serviço</label>
+  <input name="nome" required placeholder="Ex.: Blindagem em gel">
+  <div class="grid">
+    <div><label>Preço (R$)</label><input name="preco" type="number" step="0.01" required></div>
+    <div><label>Custo direto (R$)</label><input name="custo" type="number" step="0.01" required></div>
+  </div>
+  <div class="grid">
+    <div><label>Horas Nível 1</label><input name="horas_n1" type="number" step="any" required></div>
+    <div><label>Horas Nível 2</label><input name="horas_n2" type="number" step="any"></div>
+    <div><label>Horas Nível 3</label><input name="horas_n3" type="number" step="any"></div>
+    <div><label>Horas Nível 4</label><input name="horas_n4" type="number" step="any"></div>
+  </div>
+  <br><button class="btn">Adicionar serviço</button>
+</form>
 
-<div class="passo"><span class="n">3</span>Serviços desativados</div>
-<small>Estes serviços continuam salvos no sistema. Você pode reativá-los sempre que quiser.</small>
-{% for s in desativados %}
-<article class="card serv inativo" style="margin-top:10px">
-  <div class="row sp">
-    <b>{{ s.nome }}</b>
-    <span class="tag neutro">Desativado</span>
-  </div>
-  <div class="meta">{{ s.preco|brl }} · {{ faixa(s) }} · custo {{ s.custo|brl }}</div>
-  <div>
-    Motivo: {{ s.motivo_desativacao or 'não registrado' }}
-    {% if s.desativado_em %}<small>· desde {{ s.desativado_em[8:10] }}/{{ s.desativado_em[5:7] }}/{{ s.desativado_em[:4] }}</small>{% endif %}
-  </div>
-  <div class="acoes-linha" style="margin-top:8px">
-    <form method="post" action="/servicos/{{ s.id }}/reativar">
-      <button class="btn mini">Reativar</button>
-    </form>
-    <details class="acao">
-      <summary>Excluir definitivamente</summary>
-      {% if s.atendimentos %}
-        <small>“{{ s.nome }}” tem {{ s.atendimentos }} atendimento(s) no histórico e nas finanças, por isso não é excluído para preservar os dados.</small>
-      {% else %}
-        <form method="post" action="/servicos/{{ s.id }}/excluir-definitivo">
-          <small><b>A exclusão é permanente</b> e não pode ser desfeita.</small>
-          <label style="font-weight:400;display:flex;gap:8px;align-items:center">
-            <input type="checkbox" name="confirmo" value="sim" required style="width:auto">
-            Entendo que será excluído para sempre
-          </label>
-          <br><button class="btn mini cinza" style="margin-top:6px">Excluir para sempre</button>
+{% if desativados %}
+  <div class="passo"><span class="n">4</span>Serviços desativados</div>
+  {% for d_srv in desativados %}
+    <div class="card row sp">
+      <div>
+        <b>{{ d_srv.nome }}</b><br>
+        <small>{{ d_srv.motivo_desativacao or 'Desativado' }} · {{ d_srv.atendimentos }} atendimento(s) no histórico</small>
+      </div>
+      <div class="row">
+        <form method="post" action="/servicos/{{ d_srv.id }}/reativar">
+          <button class="btn mini">Reativar</button>
         </form>
-      {% endif %}
-    </details>
-  </div>
-</article>
-{% else %}
-<div class="zero" style="margin-top:8px">Nenhum serviço desativado.</div>
-{% endfor %}
+        {% if not d_srv.atendimentos %}
+          <form method="post" action="/servicos/{{ d_srv.id }}/excluir-definitivo">
+            <input type="hidden" name="confirmo" value="sim">
+            <button class="btn mini cinza">Excluir</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+  {% endfor %}
+{% endif %}
 
+{% if not av.erro %}
 <script>
-document.addEventListener('change', e => {
-  if (e.target.matches('select.motivo')) {
-    const o = e.target.form.querySelector('.outro');
-    o.hidden = e.target.value !== 'outro';
-    o.required = !o.hidden;
+(() => {
+  const linhas = {{ av.linhas|tojson }};
+  const infoGrafico = document.getElementById("info-grafico");
+  const canvas = document.getElementById("graficoRetorno");
+  if (!canvas || !linhas.length) return;
+
+  function fmtDuracaoHmm(horas) {
+    const totalMin = Math.max(0, Math.round(Number(horas || 0) * 60));
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    return `${h}:${String(m).padStart(2, "0")}`;
   }
-});
+
+  function corSemaforo(status) {
+    if (status === "priorizar") return "#2e854b";
+    if (status === "manter") return "#d49412";
+    return "#c93b32";
+  }
+
+  new Chart(canvas, {
+    type: "bar",
+    data: {
+      labels: linhas.map(l => l.nome.length > 14 ? l.nome.slice(0, 14) + "…" : l.nome),
+      datasets: [{
+        label: "Lucro/h (R$)",
+        data: linhas.map(l => Number(l.lucro_h || 0)),
+        backgroundColor: linhas.map(l => corSemaforo(l.status)),
+        borderRadius: 6,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { font: { size: 10 }, color: "#71676a" } },
+        y: { beginAtZero: true, ticks: { font: { size: 10 }, color: "#71676a" } }
+      },
+      onClick: (_, els) => {
+        if (!els.length) return;
+        const item = linhas[els[0].index];
+        const lh = Number(item.lucro_h || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+        const cst = Number(item.custo || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+        const dur = fmtDuracaoHmm(item.h);
+        const fonteTxt = item.fonte ? ` (${item.fonte})` : "";
+        const concl = Number(item.total_concluidos || 0);
+        infoGrafico.textContent =
+          `${item.nome} · Lucro/h: ${lh} · Custo médio: ${cst} · Duração ref.: ${dur}${fonteTxt} · Concluídos: ${concl}`;
+      }
+    }
+  });
+})();
 </script>
+{% endif %}
+
 {% endblock %}

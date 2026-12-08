@@ -1,130 +1,288 @@
 {% extends "base.html" %}
 {% block c %}
 
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
 <style>
   .dash-topo {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 14px;
+    gap: 10px;
+    margin-bottom: 12px;
   }
   .dash-topo h2 { margin: 0 0 2px; }
-  .dash-topo p { margin: 0; color: var(--muted); font-size: .92rem; }
-  .dash-acoes-rapidas {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
+  .dash-topo p { margin: 0; color: var(--muted); font-size: .9rem; }
   .dash-kpis {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
   }
-  .kpi-card {
-    margin-bottom: 0;
-    border-radius: 12px;
-    background: var(--surface);
-  }
-  .kpi-card.destaque-ouro {
-    border-left-color: var(--ouro);
-    background: linear-gradient(180deg, #fdfaf2 0%, var(--surface) 100%);
-  }
-  .kpi-valor {
-    margin: 6px 0 2px;
+  .dash-kpis .card { margin-bottom: 0; }
+  .kpi-val {
+    margin: 4px 0 2px;
     color: var(--rose-d);
-    font-size: 1.65rem;
+    font-size: 1.45rem;
     font-weight: 800;
     line-height: 1.15;
   }
-  .kpi-card.destaque-ouro .kpi-valor {
-    color: #80620d;
-  }
-  .dash-grupo {
-    display: grid;
-    grid-template-columns: 1.25fr 1fr;
-    gap: 12px;
-    align-items: start;
-  }
-  .dash-grupo > .card {
-    margin-bottom: 0;
-  }
-  .card.grupo-destaque {
+  .meta-box {
     border-left-color: var(--ouro);
+    background: linear-gradient(180deg, #fdfaf2 0%, var(--surface) 100%);
   }
-  .card-cabecalho {
+  .meta-topo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .meta-valores {
+    font-weight: 750;
+    color: #7a5a0c;
+    font-size: .98rem;
+  }
+  .dash-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .dash-grid-2 > .card { margin-bottom: 0; }
+  .grafico-wrap {
+    position: relative;
+    height: 175px;
+    width: 100%;
+    margin-top: 8px;
+  }
+  .grafico-wrap.pizza { height: 165px; }
+  .grafico-wrap.bcg { height: 225px; }
+  .detalhe-interativo {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: var(--rosa);
+    color: var(--rose-d);
+    font-size: .82rem;
+    font-weight: 600;
+  }
+  .card-hd {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    margin-bottom: 4px;
+    flex-wrap: wrap;
   }
-  .card-cabecalho b {
-    color: var(--rose-d);
-    font-size: 1.02rem;
-  }
-  .agenda-item {
+  .card-hd b { color: var(--rose-d); font-size: .98rem; }
+  .mini-tabs { display: inline-flex; gap: 6px; }
+  .agenda-linha {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 10px;
-    padding: 10px 0;
-    border-bottom: 1px solid #f1e6e8;
+    padding: 8px 0;
+    border-bottom: 1px solid #f0e6e7;
   }
-  .agenda-item:last-child { border-bottom: 0; padding-bottom: 0; }
-  .agenda-hora {
-    min-width: 52px;
-    padding: 4px 8px;
+  .agenda-linha:last-child { border-bottom: 0; padding-bottom: 0; }
+  .hora-pill {
+    padding: 3px 8px;
     border-radius: 8px;
     background: var(--rosa);
     color: var(--rose-d);
     font-weight: 750;
-    font-size: .85rem;
-    text-align: center;
+    font-size: .82rem;
   }
-  .agenda-detalhes { flex: 1; min-width: 0; }
-  .agenda-detalhes strong { display: block; color: var(--txt); font-size: .95rem; }
-  .agenda-detalhes span { display: block; color: var(--muted); font-size: .84rem; }
-  .bloco-info {
-    margin-top: 10px;
-    padding: 12px;
+  .oport-bloco {
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
     border: 1px solid #eee3e3;
     border-left: 3px solid var(--rose);
-    border-radius: 10px;
     background: var(--bg);
   }
-  .bloco-info.ouro {
+  .oport-bloco.ouro {
     border-left-color: var(--ouro);
     background: #fdfaf3;
   }
-  .bloco-info strong {
-    display: block;
-    color: var(--rose-d);
-    font-size: .94rem;
-    margin-bottom: 4px;
-  }
-  .bloco-info.ouro strong { color: #7a5a0c; }
-  .bloco-info p {
-    margin: 0;
-    color: var(--txt);
-    font-size: .88rem;
-    line-height: 1.45;
-  }
-  .bloco-info .tag { margin-top: 8px; }
-  .rotina-item {
-    min-width: 0;
-  }
-  .rotina-item small {
+  .rotina-col small {
     display: block;
     margin-top: 3px;
-    font-size: .72rem;
-    line-height: 1.3;
+    font-size: .7rem;
+    line-height: 1.25;
     word-break: break-word;
+  }
+
+  /* Matriz BCG alinhada ao plano cartesiano:
+     Eixo X (esq -> dir): Lucro/h menor -> maior
+     Eixo Y (baixo -> cima): Concluídos menor -> maior */
+  .bcg-layout {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 12px;
+    align-items: start;
+  }
+  .bcg-layout > .card { margin-bottom: 0; }
+  .bcg-quadrantes-leg {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .bcg-quad {
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: var(--bg);
+    border: 1px solid #eee3e3;
+    font-size: .74rem;
+  }
+  .bcg-quad strong { display: block; color: var(--rose-d); }
+  .bcg-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .bcg-chip {
+    border: 1px solid #dcc8cd;
+    background: var(--bg);
+    color: var(--txt);
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: .76rem;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .bcg-chip.ativo {
+    background: var(--rose);
+    color: #fff;
+    border-color: var(--rose);
+  }
+  .bcg-metricas {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .bcg-box {
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: var(--bg);
+    border: 1px solid #eee3e3;
+  }
+  .bcg-box small { display: block; font-size: .7rem; color: var(--muted); }
+  .bcg-box strong { display: block; font-size: .92rem; color: var(--txt); margin-top: 2px; }
+  .barra-preco-custo {
+    height: 10px;
+    border-radius: 999px;
+    background: #eadfe1;
+    overflow: hidden;
+    display: flex;
+    margin-top: 6px;
+  }
+  .barra-preco-custo .parte-lucro {
+    background: var(--ouro);
+    height: 100%;
+  }
+  .barra-preco-custo .parte-custo {
+    background: var(--rose-d);
+    height: 100%;
+  }
+
+  /* Calendário mensal de intensidade com seleção de mês e dias visíveis */
+  .heat-controles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .heat-select {
+    min-height: 32px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    border: 1px solid #dcc8cd;
+    background: var(--bg);
+    color: var(--txt);
+    font-size: .8rem;
+    font-weight: 650;
+  }
+  .heat-dias-semana {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 5px;
+    margin-top: 8px;
+    text-align: center;
+  }
+  .heat-dias-semana span {
+    font-size: .7rem;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .heat-grade {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 5px;
+    margin-top: 4px;
+  }
+  .heat-vazio {
+    height: 32px;
+    border-radius: 7px;
+    background: transparent;
+  }
+  .heat-celula {
+    height: 32px;
+    width: 100%;
+    border-radius: 7px;
+    border: 1px solid #e3d5d8;
+    padding: 0;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: .78rem;
+    font-weight: 750;
+    color: var(--txt);
+    transition: transform .12s ease, border-color .12s ease;
+  }
+  .heat-celula.heat-n3,
+  .heat-celula.heat-n4 {
+    color: #ffffff;
+  }
+  .heat-celula.hoje-dia {
+    box-shadow: inset 0 0 0 2px var(--rose-d);
+  }
+  .heat-celula:hover,
+  .heat-celula.selecionada {
+    transform: scale(1.05);
+    border-color: var(--rose-d);
+  }
+  .heat-n0 { background: #f6f1f2; }
+  .heat-n1 { background: #f2d5dc; }
+  .heat-n2 { background: #e3a3b2; }
+  .heat-n3 { background: #c86d82; }
+  .heat-n4 { background: #8f3b50; }
+  .heat-legenda {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: .72rem;
+    color: var(--muted);
+  }
+  .heat-legenda i {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    border: 1px solid #e2d5d8;
+  }
+
+  @media (max-width: 720px) {
+    .bcg-layout { grid-template-columns: 1fr; }
   }
   @media (max-width: 640px) {
     .dash-kpis,
-    .dash-grupo {
+    .dash-grid-2 {
       grid-template-columns: 1fr;
     }
     .faixa {
@@ -136,143 +294,557 @@
 <div class="dash-topo">
   <div>
     <h2>Visão geral</h2>
-    <p>Resumo da sua semana, rotina e melhores oportunidades de agenda.</p>
+    <p>Foco da semana ({{ semana_rotulo }}) e acompanhamento da meta mensal.</p>
   </div>
-  <div class="dash-acoes-rapidas">
+  <div class="row">
     <a href="/agendar" class="btn mini">Novo agendamento</a>
-    <a href="/agenda" class="btn mini cinza">Ver agenda</a>
+    <a href="/financas" class="btn mini cinza">Lançar gasto</a>
   </div>
 </div>
 
-<div class="passo"><span class="n">1</span>Resumo de atendimentos</div>
+<!-- Meta mensal -->
+<section class="card meta-box" aria-labelledby="meta-mensal-t">
+  <div class="meta-topo">
+    <b id="meta-mensal-t" style="color:#7a5a0c">Meta de salário mensal</b>
+    <span class="meta-valores">{{ lucro_mes|brl }} / {{ meta|brl }} ({{ progresso_meta }}%)</span>
+  </div>
+  <div class="barra grossa" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ progresso_meta|round|int }}">
+    <i class="{{ 'ok' if not falta_meta }}" style="width:{{ progresso_meta }}%"></i>
+  </div>
+  <div class="row sp">
+    <small>
+      {% if falta_meta %}
+        Faltam <b>{{ falta_meta|brl }}</b> de lucro no mês para atingir a meta.
+      {% else %}
+        Meta mensal atingida · Sobram <b>{{ acima_meta|brl }}</b>.
+      {% endif %}
+    </small>
+    <details class="ref" style="margin-top:0">
+      <summary style="font-size:.82rem;color:var(--rose-d)">Ajustar meta</summary>
+      <form method="post" action="/financas/meta" class="row" style="margin-top:6px">
+        <input name="meta" type="number" min="1" step="0.01" required value="{{ '%g'%meta }}" style="width:130px;min-height:36px;padding:6px 10px">
+        <button class="btn mini">Salvar</button>
+      </form>
+    </details>
+  </div>
+</section>
+
+<div class="passo"><span class="n">1</span>Resumo da semana</div>
 <div class="dash-kpis">
-  <div class="card kpi-card destaque-ouro">
-    <small>Concluídos no mês</small>
-    <div class="kpi-valor">{{ concluidos_mes|default(0) }}</div>
-    <small>Atendimentos finalizados</small>
+  <div class="card">
+    <small>Lucro da semana</small>
+    <div class="kpi-val" style="color:#7a5a0c">{{ lucro_semana|brl }}</div>
+    <small>Receita {{ receita_semana|brl }} · Gastos {{ gasto_total_semana|brl }}</small>
   </div>
-  <div class="card kpi-card">
-    <small>Agendamentos futuros</small>
-    <div class="kpi-valor">{{ futuros|default(0) }}</div>
-    <small>Confirmados para realizar</small>
+  <div class="card">
+    <small>Concluídos na semana</small>
+    <div class="kpi-val">{{ concluidos_semana|default(0) }}</div>
+    <small>{{ horas_semana|default(0)|h_br }} concluídas · {{ futuros|default(0) }} futuro(s)</small>
   </div>
-  <div class="card kpi-card">
-    <small>Horas na semana</small>
-    <div class="kpi-valor">{{ horas_semana|default(0)|h_br }}</div>
-    <small>Total concluído nesta semana</small>
+  <div class="card">
+    <small>Hoje na agenda</small>
+    <div class="kpi-val">{{ total_hoje|default(0) }}</div>
+    <small>{{ dia_conteudo }}</small>
   </div>
 </div>
 
-<div class="passo"><span class="n">2</span>Rotina e descanso</div>
-<section class="card" aria-labelledby="s-rotina">
-  <div class="card-cabecalho">
-    <b id="s-rotina">Semana de trabalho</b>
-    <span class="tag neutro">Semana atual</span>
+<!-- Gráficos semanais interativos -->
+<div class="dash-grid-2">
+  <section class="card">
+    <div class="card-hd">
+      <b>Desempenho diário da semana</b>
+      <div class="mini-tabs">
+        <button type="button" class="btn mini" id="btn-modo-rec">R$ Receita</button>
+        <button type="button" class="btn mini cinza" id="btn-modo-hrs">Horas</button>
+      </div>
+    </div>
+    <div class="grafico-wrap">
+      <canvas id="graficoSemana" aria-label="Gráfico semanal interativo"></canvas>
+    </div>
+    <div class="detalhe-interativo" id="info-semana">Toque ou clique em um dia do gráfico para ver detalhes.</div>
+  </section>
+
+  <section class="card">
+    <div class="card-hd">
+      <b>Composição financeira da semana</b>
+      <span class="tag neutro">Interativo</span>
+    </div>
+    <div class="grafico-wrap pizza">
+      <canvas id="graficoComposicao" aria-label="Gráfico de composição financeira da semana"></canvas>
+    </div>
+    <div class="detalhe-interativo" id="info-composicao">Toque ou clique em uma fatia para ver o valor detalhado.</div>
+  </section>
+</div>
+
+<!-- Matriz BCG interativa dos serviços -->
+<div class="passo"><span class="n">2</span>Matriz BCG dos serviços</div>
+<div class="bcg-layout" style="margin-bottom:12px">
+  <section class="card">
+    <div class="card-hd">
+      <b>Lucro/hora × Concluídos</b>
+      <span class="tag">Clique no ponto</span>
+    </div>
+    <div class="grafico-wrap bcg">
+      <canvas id="graficoBcg" aria-label="Matriz BCG interativa dos serviços"></canvas>
+    </div>
+    <div class="bcg-quadrantes-leg">
+      <div class="bcg-quad"><strong>Vacas leiteiras</strong>↑ Concluídos · ↓ Lucro/h</div>
+      <div class="bcg-quad"><strong>Estrelas</strong>↑ Concluídos · ↑ Lucro/h</div>
+      <div class="bcg-quad"><strong>Revisar</strong>↓ Concluídos · ↓ Lucro/h</div>
+      <div class="bcg-quad"><strong>Interrogações</strong>↓ Concluídos · ↑ Lucro/h</div>
+    </div>
+  </section>
+
+  <section class="card" style="border-left-color:var(--ouro)">
+    <div class="card-hd">
+      <b id="bcg-srv-nome" style="color:var(--rose-d)">Selecione um serviço</b>
+      <span class="tag neutro" id="bcg-srv-quad">BCG</span>
+    </div>
+    <small id="bcg-srv-sub">Clique em um ponto no gráfico ou escolha um serviço abaixo.</small>
+
+    <div class="bcg-chips" id="bcg-chips"></div>
+
+    <div class="bcg-metricas">
+      <div class="bcg-box">
+        <small>Lucro por hora</small>
+        <strong id="bcg-m-lh">—</strong>
+      </div>
+      <div class="bcg-box">
+        <small>Concluídos</small>
+        <strong id="bcg-m-concl">—</strong>
+      </div>
+      <div class="bcg-box">
+        <small>Duração média</small>
+        <strong id="bcg-m-dur">—</strong>
+      </div>
+      <div class="bcg-box">
+        <small>Custo material</small>
+        <strong id="bcg-m-custo">—</strong>
+      </div>
+    </div>
+
+    <div style="margin-top:10px">
+      <div class="row sp">
+        <small>Preço vs. Custo de material</small>
+        <small id="bcg-m-preco-lbl">—</small>
+      </div>
+      <div class="barra-preco-custo" aria-hidden="true">
+        <div class="parte-lucro" id="bcg-barra-lucro" style="width:70%"></div>
+        <div class="parte-custo" id="bcg-barra-custo" style="width:30%"></div>
+      </div>
+      <div class="row sp" style="margin-top:4px">
+        <small style="color:#7a5a0c;font-weight:650" id="bcg-leg-lucro">Lucro: —</small>
+        <small style="color:var(--rose-d);font-weight:650" id="bcg-leg-custo">Material: —</small>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="passo"><span class="n">3</span>Rotina semanal e agenda de hoje</div>
+<section class="card" style="margin-bottom:12px">
+  <div class="card-hd">
+    <b>Semana de trabalho</b>
+    <span class="tag">{{ semana_rotulo }}</span>
   </div>
   <div class="faixa" role="list">
     {% for d in rotina_semana %}
-      <div role="listitem" class="rotina-item {{ 'dom' if d.dia == 'Dom' }}">
+      <div role="listitem" class="rotina-col {{ 'dom' if d.dia == 'Dom' }}">
         <span>{{ d.dia }}</span>
         <small>{{ d.informacao }}</small>
       </div>
     {% endfor %}
   </div>
-  <small>Horários ocupados conforme os agendamentos da semana atual. Dias de folga ficam preservados fora das sugestões.</small>
 </section>
 
-<div class="passo"><span class="n">3</span>Acompanhamento do dia</div>
-<div class="dash-grupo">
+<div class="dash-grid-2">
   <section class="card">
-    <div class="card-cabecalho">
+    <div class="card-hd">
       <b>Agenda de hoje</b>
-      <span class="tag">{{ total_hoje|default(0) }} atendimento(s)</span>
+      <span class="tag">{{ total_hoje|default(0) }} marcado(s)</span>
     </div>
-    <small>Próximos horários marcados para hoje.</small>
-
     {% if agenda_hoje %}
-      <div style="margin-top:8px">
+      <div style="margin-top:6px">
         {% for item in agenda_hoje %}
-          <div class="agenda-item">
-            <div class="agenda-hora">{{ item.hora }}</div>
-            <div class="agenda-detalhes">
-              <strong>{{ item.cliente }}</strong>
-              <span>{{ item.servico }}</span>
+          <div class="agenda-linha">
+            <span class="hora-pill">{{ item.hora }}</span>
+            <div style="flex:1;min-width:0">
+              <strong style="display:block;font-size:.9rem">{{ item.cliente }}</strong>
+              <small>{{ item.servico }}</small>
             </div>
             <span class="tag {{ item.status }}">{{ item.status }}</span>
           </div>
         {% endfor %}
       </div>
     {% else %}
-      <div class="vazio" style="margin-top:10px">Nenhum atendimento programado para hoje.</div>
-    {% endif %}
-  </section>
-
-  <section class="card grupo-destaque">
-    <div class="card-cabecalho">
-      <b>Alertas e lembretes</b>
-      <span class="tag fase">Organização</span>
-    </div>
-    <small>Pontos de atenção para a sua rotina.</small>
-
-    <div class="bloco-info ouro">
-      <strong>Dia indicado para conteúdo</strong>
-      <p>{{ dia_conteudo|default("Aguardando análise da agenda.") }}</p>
-    </div>
-
-    <div class="bloco-info">
-      <strong>Manutenção de clientes</strong>
-      <p>{{ total_manutencoes|default(0) }} cliente(s) próximo(s) do prazo de manutenção.</p>
-      <span class="tag neutro">Alerta a partir de 30 dias</span>
-    </div>
-  </section>
-</div>
-
-<div class="passo"><span class="n">4</span>Oportunidades sugeridas pelo sistema</div>
-<div class="dash-grupo">
-  <section class="card grupo-destaque">
-    <div class="card-cabecalho">
-      <b>Melhor encaixe para hoje</b>
-      <span class="tag fase">Destaque</span>
-    </div>
-    <small>Sugestão calculada com base na agenda livre e no retorno por hora.</small>
-
-    {% if sugestao_hoje %}
-      <div class="bloco-info ouro">
-        <strong>{{ sugestao_hoje.servico }}</strong>
-        <p style="font-weight:600;margin-bottom:4px">{{ sugestao_hoje.horario }}</p>
-        <p>{{ sugestao_hoje.justificativa }}</p>
-        <span class="tag fase">Prioridade de hoje</span>
-      </div>
-    {% else %}
-      <div class="vazio" style="margin-top:10px">Não foram encontradas oportunidades de encaixe para hoje.</div>
+      <div class="vazio" style="margin-top:8px">Nenhum atendimento hoje.</div>
     {% endif %}
   </section>
 
   <section class="card">
-    <div class="card-cabecalho">
+    <div class="card-hd">
       <b>Oportunidades da semana</b>
-      <span class="tag neutro">Outros dias</span>
+      {% if todas_oportunidades|length > 3 %}
+        <a href="/oportunidades" class="btn mini cinza">Ver mais ({{ todas_oportunidades|length }})</a>
+      {% endif %}
     </div>
-    <small>Melhores horários livres nos próximos dias da semana.</small>
-
+    {% if sugestao_hoje %}
+      <div class="oport-bloco ouro">
+        <strong style="color:#7a5a0c;font-size:.9rem">Hoje: {{ sugestao_hoje.servico }}</strong>
+        <div style="font-size:.82rem;margin-top:2px">{{ sugestao_hoje.horario }} · {{ sugestao_hoje.lucro_hora|brl }}/h</div>
+      </div>
+    {% endif %}
     {% if oportunidades_semana %}
-      {% for sugestao in oportunidades_semana[:3] %}
-        <div class="bloco-info">
-          <strong>{{ sugestao.servico }}</strong>
-          <p>{{ sugestao.horario }}</p>
-          <span class="tag">Encaixe disponível</span>
+      {% for s in oportunidades_semana[:2] %}
+        <div class="oport-bloco">
+          <strong style="color:var(--rose-d);font-size:.88rem">{{ s.servico }}</strong>
+          <div style="font-size:.8rem;color:var(--muted)">{{ s.horario }}</div>
         </div>
       {% endfor %}
-
-      {% if todas_oportunidades|length > 3 %}
-        <div style="margin-top:12px">
-          <a href="/oportunidades" class="btn mini">Ver todas as oportunidades ({{ todas_oportunidades|length }})</a>
-        </div>
-      {% endif %}
-    {% else %}
-      <div class="vazio" style="margin-top:10px">Não foram encontradas outras oportunidades nesta semana.</div>
+    {% elif not sugestao_hoje %}
+      <div class="vazio" style="margin-top:8px">Sem oportunidades no momento.</div>
     {% endif %}
   </section>
 </div>
+
+<section class="card" style="margin-bottom:12px">
+  <div class="card-hd">
+    <b>Calendário de movimento</b>
+    <div class="heat-controles">
+      <label for="heat-mes-select" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)">Selecionar mês</label>
+      <select id="heat-mes-select" class="heat-select" aria-label="Selecionar mês do calendário de movimento"></select>
+      <span class="heat-legenda">
+        Menos
+        <i class="heat-n0"></i>
+        <i class="heat-n1"></i>
+        <i class="heat-n2"></i>
+        <i class="heat-n3"></i>
+        <i class="heat-n4"></i>
+        Mais
+      </span>
+    </div>
+  </div>
+  <div class="heat-dias-semana" aria-hidden="true">
+    <span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span><span>Dom</span>
+  </div>
+  <div class="heat-grade" id="heat-grade" role="grid" aria-label="Calendário mensal de intensidade"></div>
+  <div class="detalhe-interativo" id="info-heat">
+    Toque em um dia para ver quantidade de atendimentos, horas e valor.
+  </div>
+</section>
+
+<script>
+(() => {
+  const dados = {{ dash_dados_json|safe }};
+  const infoSemana = document.getElementById("info-semana");
+  const infoComp = document.getElementById("info-composicao");
+
+  const fmtBRL = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+  function horasEmLinguagemNatural(horasNum) {
+    const totalMin = Math.max(0, Math.round(Number(horasNum || 0) * 60));
+    if (totalMin === 0) return "0 hora";
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    const hTxt = h > 0 ? `${h} ${h === 1 ? "hora" : "horas"}` : "";
+    const mTxt = m > 0 ? `${m} ${m === 1 ? "minuto" : "minutos"}` : "";
+    if (hTxt && mTxt) return `${hTxt} e ${mTxt}`;
+    return hTxt || mTxt;
+  }
+
+  // Gráfico semanal (Receita / Horas)
+  const ctxSem = document.getElementById("graficoSemana");
+  const chartSemana = new Chart(ctxSem, {
+    type: "bar",
+    data: {
+      labels: dados.dias_labels,
+      datasets: [{
+        label: "Receita concluída (R$)",
+        data: dados.receita_dia,
+        backgroundColor: "#a85f6b",
+        hoverBackgroundColor: "#75414a",
+        borderRadius: 7,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { display: false }, ticks: { color: "#71676a", font: { size: 11 } } },
+        y: { beginAtZero: true, ticks: { color: "#71676a", font: { size: 11 } } }
+      },
+      onClick: (_, elements) => {
+        if (!elements.length) return;
+        const i = elements[0].index;
+        const rec = fmtBRL(dados.receita_dia[i]);
+        const hrsNat = horasEmLinguagemNatural(dados.horas_dia[i]);
+        infoSemana.textContent = `${dados.dias_labels[i]}: ${rec} concluídos · ${hrsNat} em atendimentos concluídos.`;
+      }
+    }
+  });
+
+  function setModo(modo) {
+    const btnRec = document.getElementById("btn-modo-rec");
+    const btnHrs = document.getElementById("btn-modo-hrs");
+    if (modo === "rec") {
+      btnRec.classList.remove("cinza");
+      btnHrs.classList.add("cinza");
+      chartSemana.data.datasets[0].label = "Receita concluída (R$)";
+      chartSemana.data.datasets[0].data = dados.receita_dia;
+      chartSemana.data.datasets[0].backgroundColor = "#a85f6b";
+    } else {
+      btnHrs.classList.remove("cinza");
+      btnRec.classList.add("cinza");
+      chartSemana.data.datasets[0].label = "Horas concluídas";
+      chartSemana.data.datasets[0].data = dados.horas_dia;
+      chartSemana.data.datasets[0].backgroundColor = "#c19a38";
+    }
+    chartSemana.update();
+  }
+
+  document.getElementById("btn-modo-rec").addEventListener("click", () => setModo("rec"));
+  document.getElementById("btn-modo-hrs").addEventListener("click", () => setModo("hrs"));
+
+  // Composição financeira da semana
+  const ctxComp = document.getElementById("graficoComposicao");
+  const lucroPos = Math.max(Number(dados.lucro_semana || 0), 0);
+  const matSem = Number(dados.custos_materiais_semana || 0);
+  const despSem = Number(dados.despesas_semana || 0);
+  const compLabels = ["Lucro semana", "Materiais", "Gastos lançados"];
+  const compValores = [lucroPos, matSem, despSem];
+
+  new Chart(ctxComp, {
+    type: "doughnut",
+    data: {
+      labels: compLabels,
+      datasets: [{
+        data: compValores,
+        backgroundColor: ["#c19a38", "#a85f6b", "#eed0d4"],
+        borderWidth: 1,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: "62%",
+      plugins: {
+        legend: { position: "right", labels: { boxWidth: 12, font: { size: 11 }, color: "#382e30" } }
+      },
+      onClick: (_, elements) => {
+        if (!elements.length) return;
+        const i = elements[0].index;
+        const total = compValores.reduce((a, b) => a + b, 0) || 1;
+        const pct = ((compValores[i] / total) * 100).toFixed(1);
+        infoComp.textContent = `${compLabels[i]}: ${fmtBRL(compValores[i])} (${pct}% do total semanal).`;
+      }
+    }
+  });
+
+  // Matriz BCG interativa (X = Lucro/h, Y = Concluídos)
+  const servicosBcg = dados.bcg_servicos || [];
+  const canvasBcg = document.getElementById("graficoBcg");
+  if (canvasBcg && servicosBcg.length) {
+    const mediaLh = servicosBcg.reduce((acc, s) => acc + Number(s.lucro_h || 0), 0) / servicosBcg.length;
+    const mediaConcl = servicosBcg.reduce((acc, s) => acc + Number(s.concluidos || 0), 0) / servicosBcg.length;
+
+    function classificarBcg(s) {
+      const altoLh = Number(s.lucro_h || 0) >= mediaLh;
+      const altaProc = Number(s.concluidos || 0) >= mediaConcl;
+      if (altaProc && altoLh) return "Estrela";
+      if (altaProc && !altoLh) return "Vaca leiteira";
+      if (!altaProc && altoLh) return "Interrogação";
+      return "Revisar";
+    }
+
+    function corPonto(s) {
+      const quad = classificarBcg(s);
+      if (quad === "Estrela") return "#d96b82";
+      if (quad === "Interrogação") return "#d49412";
+      if (quad === "Vaca leiteira") return "#75414a";
+      return "#8f8488";
+    }
+
+    const pontos = servicosBcg.map((s, idx) => ({
+      x: Number(s.lucro_h || 0),
+      y: Number(s.concluidos || 0),
+      _idx: idx,
+      _srv: s,
+    }));
+
+    const linhasMediasPlugin = {
+      id: "linhasMediasBcg",
+      beforeDatasetsDraw(chart) {
+        const { ctx, chartArea, scales } = chart;
+        if (!chartArea || !scales.x || !scales.y) return;
+        const xPos = scales.x.getPixelForValue(mediaLh);
+        const yPos = scales.y.getPixelForValue(mediaConcl);
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = "#b59fa4";
+        ctx.lineWidth = 1.2;
+        if (xPos >= chartArea.left && xPos <= chartArea.right) {
+          ctx.beginPath();
+          ctx.moveTo(xPos, chartArea.top);
+          ctx.lineTo(xPos, chartArea.bottom);
+          ctx.stroke();
+        }
+        if (yPos >= chartArea.top && yPos <= chartArea.bottom) {
+          ctx.beginPath();
+          ctx.moveTo(chartArea.left, yPos);
+          ctx.lineTo(chartArea.right, yPos);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    };
+
+    const chartBcg = new Chart(canvasBcg, {
+      type: "scatter",
+      plugins: [linhasMediasPlugin],
+      data: {
+        datasets: [{
+          label: "Serviços",
+          data: pontos,
+          backgroundColor: servicosBcg.map(corPonto),
+          borderColor: "#ffffff",
+          borderWidth: 1.5,
+          pointRadius: 7,
+          pointHoverRadius: 9,
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => {
+                const s = ctx.raw._srv;
+                return `${s.nome} [${classificarBcg(s)}]: ${fmtBRL(s.lucro_h)}/h · ${s.concluidos} concluído(s)`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            beginAtZero: true,
+            title: { display: true, text: "Lucro/h (R$) →", font: { size: 10 }, color: "#71676a" },
+            ticks: { font: { size: 10 }, color: "#71676a" }
+          },
+          y: {
+            beginAtZero: true,
+            title: { display: true, text: "↑ Concluídos", font: { size: 10 }, color: "#71676a" },
+            ticks: { precision: 0, font: { size: 10 }, color: "#71676a" }
+          }
+        },
+        onClick: (_, elements) => {
+          if (!elements.length) return;
+          selecionarServicoBcg(elements[0].index);
+        }
+      }
+    });
+
+    const chipsContainer = document.getElementById("bcg-chips");
+    servicosBcg.forEach((s, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "bcg-chip";
+      btn.textContent = s.nome;
+      btn.addEventListener("click", () => selecionarServicoBcg(idx));
+      chipsContainer.appendChild(btn);
+    });
+
+    function selecionarServicoBcg(idx) {
+      const s = servicosBcg[idx];
+      if (!s) return;
+      document.querySelectorAll(".bcg-chip").forEach((el, i) => {
+        el.classList.toggle("ativo", i === idx);
+      });
+
+      const quad = classificarBcg(s);
+      document.getElementById("bcg-srv-nome").textContent = s.nome;
+      document.getElementById("bcg-srv-quad").textContent = quad;
+      document.getElementById("bcg-srv-sub").textContent = `Média ref.: ${fmtBRL(mediaLh)}/h e ${mediaConcl.toFixed(1)} concluídos.`;
+      document.getElementById("bcg-m-lh").textContent = `${fmtBRL(s.lucro_h)}/h`;
+      document.getElementById("bcg-m-concl").textContent = String(s.concluidos);
+      document.getElementById("bcg-m-dur").textContent = `${s.duracao_fmt} (${s.fonte})`;
+      document.getElementById("bcg-m-custo").textContent = fmtBRL(s.custo);
+
+      const preco = Math.max(Number(s.preco || 0), 0.01);
+      const custo = Math.min(Math.max(Number(s.custo || 0), 0), preco);
+      const lucro = Math.max(preco - custo, 0);
+      const pctLucro = ((lucro / preco) * 100).toFixed(0);
+      const pctCusto = (100 - Number(pctLucro)).toFixed(0);
+
+      document.getElementById("bcg-m-preco-lbl").textContent = `Preço ${fmtBRL(preco)}`;
+      document.getElementById("bcg-barra-lucro").style.width = `${pctLucro}%`;
+      document.getElementById("bcg-barra-custo").style.width = `${pctCusto}%`;
+      document.getElementById("bcg-leg-lucro").textContent = `Lucro: ${fmtBRL(lucro)} (${pctLucro}%)`;
+      document.getElementById("bcg-leg-custo").textContent = `Material: ${fmtBRL(custo)} (${pctCusto}%)`;
+
+      chartBcg.setActiveElements([{ datasetIndex: 0, index: idx }]);
+      chartBcg.update();
+    }
+
+    selecionarServicoBcg(0);
+  }
+
+  // Calendário mensal de intensidade com seleção de mês e horas em linguagem natural
+  const heatPorMes = dados.heat_por_mes || {};
+  const heatMeses = dados.heat_meses || [];
+  const heatSelect = document.getElementById("heat-mes-select");
+  const heatGrade = document.getElementById("heat-grade");
+  const infoHeat = document.getElementById("info-heat");
+
+  function renderizarMesHeatmap(ym) {
+    if (!heatGrade) return;
+    heatGrade.innerHTML = "";
+    const diasMes = heatPorMes[ym] || [];
+
+    diasMes.forEach((dia) => {
+      if (!dia) {
+        const vazio = document.createElement("div");
+        vazio.className = "heat-vazio";
+        vazio.setAttribute("aria-hidden", "true");
+        heatGrade.appendChild(vazio);
+        return;
+      }
+
+      const hrsNat = horasEmLinguagemNatural(dia.horas);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `heat-celula heat-n${dia.nivel || 0}${dia.eh_hoje ? " hoje-dia" : ""}`;
+      btn.textContent = String(dia.dia_num);
+      btn.title = `${dia.rotulo}: ${dia.atendimentos} atendimento(s) · ${hrsNat}`;
+      btn.setAttribute("aria-label", `${dia.rotulo}: ${dia.atendimentos} atendimento(s), ${hrsNat}`);
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".heat-celula").forEach((el) => el.classList.remove("selecionada"));
+        btn.classList.add("selecionada");
+        infoHeat.textContent =
+          `${dia.rotulo}: ${dia.atendimentos} atendimento(s) · ${hrsNat} em atendimentos · ${fmtBRL(dia.receita)} registrados.`;
+      });
+      heatGrade.appendChild(btn);
+    });
+  }
+
+  if (heatSelect && heatMeses.length) {
+    heatMeses.forEach((m) => {
+      const opt = document.createElement("option");
+      opt.value = m.ym;
+      opt.textContent = m.rotulo;
+      heatSelect.appendChild(opt);
+    });
+    const inicial = heatPorMes[dados.heat_mes_padrao] ? dados.heat_mes_padrao : heatMeses[0].ym;
+    heatSelect.value = inicial;
+    renderizarMesHeatmap(inicial);
+
+    heatSelect.addEventListener("change", () => {
+      infoHeat.textContent = "Toque em um dia para ver quantidade de atendimentos, horas e valor.";
+      renderizarMesHeatmap(heatSelect.value);
+    });
+  }
+})();
+</script>
 
 {% endblock %}
