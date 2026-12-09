@@ -135,5 +135,356 @@
       <span>Uso exclusivo para gestão do estúdio e avaliação na disciplina de SAD</span>
     </div>
   </footer>
+
+  <style>
+  .tour-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(36, 24, 28, 0.58);
+    z-index: 9990;
+    display: none;
+  }
+  .tour-backdrop.ativo {
+    display: block;
+  }
+  .tour-destaque {
+    position: relative !important;
+    z-index: 9992 !important;
+    background-color: var(--surface, #ffffff);
+    box-shadow: 0 0 0 4px #ffffff, 0 0 0 7px var(--rose, #a85f6b), 0 12px 28px rgba(0, 0, 0, 0.25) !important;
+    border-radius: 12px;
+    transition: box-shadow 0.2s ease;
+  }
+  .tour-card {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    width: min(440px, calc(100vw - 24px));
+    background: var(--surface, #ffffff);
+    color: var(--txt, #382e30);
+    border: 1px solid #e4cfd4;
+    border-top: 4px solid var(--rose, #a85f6b);
+    border-radius: 14px;
+    padding: 14px 16px;
+    box-shadow: 0 14px 34px rgba(45, 25, 31, 0.26);
+    z-index: 9995;
+    display: none;
+  }
+  .tour-card.ativo {
+    display: block;
+    animation: tourSubir 0.2s ease-out;
+  }
+  @keyframes tourSubir {
+    from { opacity: 0; transform: translate(-50%, 10px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+  }
+  .tour-topo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .tour-etapa-pill {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--rosa, #f7e6ea);
+    color: var(--rose-d, #75414a);
+    font-size: 0.72rem;
+    font-weight: 800;
+  }
+  .tour-pular {
+    background: transparent;
+    border: 0;
+    color: var(--muted, #71676a);
+    font-size: 0.78rem;
+    font-weight: 650;
+    cursor: pointer;
+    padding: 2px 6px;
+  }
+  .tour-pular:hover {
+    color: var(--rose-d, #75414a);
+    text-decoration: underline;
+  }
+  .tour-titulo {
+    margin: 0 0 4px;
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: var(--rose-d, #75414a);
+  }
+  .tour-texto {
+    margin: 0 0 12px;
+    font-size: 0.84rem;
+    line-height: 1.45;
+    color: var(--txt, #382e30);
+  }
+  .tour-rodape {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .tour-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .tour-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #dfc9ce;
+  }
+  .tour-dot.ativo {
+    width: 14px;
+    border-radius: 999px;
+    background: var(--rose, #a85f6b);
+  }
+  .tour-acoes {
+    display: inline-flex;
+    gap: 6px;
+  }
+  .tour-btn-reabrir {
+    background: transparent;
+    border: 1px solid #dcc4ca;
+    color: var(--rose-d, #75414a);
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 0.73rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .tour-btn-reabrir:hover {
+    background: var(--rosa, #f7e6ea);
+  }
+</style>
+
+<div class="tour-backdrop" id="tour-backdrop" aria-hidden="true"></div>
+
+<aside class="tour-card" id="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-titulo">
+  <div class="tour-topo">
+    <span class="tour-etapa-pill" id="tour-etapa">Passo 1 de 15</span>
+    <button type="button" class="tour-pular" id="tour-btn-pular">Pular tour</button>
+  </div>
+  <h3 class="tour-titulo" id="tour-titulo">Bem-vinda ao sistema</h3>
+  <p class="tour-texto" id="tour-texto"></p>
+  <div class="tour-rodape">
+    <div class="tour-dots" id="tour-dots" aria-hidden="true"></div>
+    <div class="tour-acoes">
+      <button type="button" class="btn mini cinza" id="tour-btn-voltar">← Anterior</button>
+      <button type="button" class="btn mini" id="tour-btn-proximo">Próximo →</button>
+    </div>
+  </div>
+</aside>
+
+<script>
+(() => {
+  const KEY_ATIVO = "sad_tour_ativo";
+  const KEY_PASSO = "sad_tour_passo";
+  const KEY_CONCLUIDO = "sad_tour_concluido";
+
+  const PASSOS = [
+    {
+      rota: "/",
+      seletor: ".meta-box",
+      titulo: "1. Meta de salário mensal",
+      texto: "Acompanhe quanto falta para atingir sua meta líquida do mês e ajuste o valor sempre que precisar."
+    },
+    {
+      rota: "/",
+      seletor: ".dash-kpis",
+      titulo: "2. Resumo rápido da semana",
+      texto: "Veja o lucro semanal, atendimentos concluídos, compromissos de hoje e o dia mais leve para produzir conteúdo."
+    },
+    {
+      rota: "/",
+      seletor: "#heat-grade",
+      titulo: "3. Calendário mensal de movimento",
+      texto: "Alterne o mês no seletor e toque em qualquer dia para consultar atendimentos, horas trabalhadas e faturamento."
+    },
+    {
+      rota: "/",
+      seletor: "#graficoBcg",
+      titulo: "4. Matriz BCG dos serviços",
+      texto: "Compare retorno por hora e volume concluído para identificar Estrelas, Vacas leiteiras, Interrogações e serviços a revisar."
+    },
+    {
+      rota: "/agenda",
+      seletor: "main > .row.sp",
+      titulo: "5. Agenda semanal",
+      texto: "Navegue entre as semanas, marque atendimentos como concluídos ou cancelados e reajuste durações quando necessário."
+    },
+    {
+      rota: "/agendar",
+      seletor: "#form-busca",
+      titulo: "6. Novo agendamento inteligente",
+      texto: "Escolha o procedimento, nível de complexidade, duração, período e preferências da cliente para ranquear horários via AHP."
+    },
+    {
+      rota: "/servicos",
+      seletor: ".srv-kpis",
+      titulo: "7. Serviços · Indicadores de rentabilidade",
+      texto: "Veja o retorno médio por hora, o procedimento carro-chefe mais rentável e a margem líquida média após custos de material."
+    },
+    {
+      rota: "/servicos",
+      seletor: ".grafico-srv",
+      titulo: "8. Serviços · Gráfico de retorno por hora",
+      texto: "Compare visualmente o ganho por hora de cada procedimento e toque nas barras para ver custo, duração e concluídos."
+    },
+    {
+      rota: "/servicos",
+      seletor: "form[action='/servicos/avaliacao/decidir'] .item-avaliacao",
+      titulo: "9. Serviços · Recomendações Simplex",
+      texto: "Analise as sugestões de Priorizar, Manter ou Repensar por serviço, expanda cada card para detalhes e registre sua decisão."
+    },
+    {
+      rota: "/servicos",
+      seletor: "form[action='/servicos/salvar']:last-of-type",
+      titulo: "10. Serviços · Catálogo e novo cadastro",
+      texto: "Edite preços, custos e horas dos níveis 1 a 4 nos serviços ativos ou cadastre novos procedimentos no catálogo."
+    },
+    {
+      rota: "/financas",
+      seletor: "form[action='/financas']",
+      titulo: "11. Finanças · Filtro de período",
+      texto: "Alterne rapidamente entre Este mês, Esta semana, Este ano ou informe um intervalo personalizado de datas."
+    },
+    {
+      rota: "/financas",
+      seletor: "form[action='/gastos']",
+      titulo: "12. Finanças · Cadastrar novo gasto",
+      texto: "Lance compras de estoque de produtos ou despesas diversas informando categoria, descrição, data e valor."
+    },
+    {
+      rota: "/financas",
+      seletor: "main > .grid",
+      titulo: "13. Finanças · Totais e lançamentos",
+      texto: "Acompanhe os totais de estoque, despesas diversas e gasto geral do período, além de gerenciar os registros abaixo."
+    },
+    {
+      rota: "/configuracoes",
+      seletor: ".config-section:nth-of-type(1)",
+      titulo: "14. Configurações · Rotina de atendimento",
+      texto: "Defina horário de início e fim do expediente, intervalo de almoço e dias de folga na semana."
+    },
+    {
+      rota: "/configuracoes",
+      seletor: ".config-section:nth-of-type(4)",
+      titulo: "15. Configurações · Pesos dos critérios AHP",
+      texto: "Use os controles deslizantes para calibrar a importância entre redução de ociosidade, equilíbrio da jornada e preferência da cliente."
+    }
+  ];
+
+  const backdrop = document.getElementById("tour-backdrop");
+  const card = document.getElementById("tour-card");
+  const elEtapa = document.getElementById("tour-etapa");
+  const elTitulo = document.getElementById("tour-titulo");
+  const elTexto = document.getElementById("tour-texto");
+  const elDots = document.getElementById("tour-dots");
+  const btnVoltar = document.getElementById("tour-btn-voltar");
+  const btnProximo = document.getElementById("tour-btn-proximo");
+  const btnPular = document.getElementById("tour-btn-pular");
+
+  let passoAtual = 0;
+  let alvoAtual = null;
+
+  function limparDestaque() {
+    document.querySelectorAll(".tour-destaque").forEach((el) => {
+      el.classList.remove("tour-destaque");
+    });
+    alvoAtual = null;
+  }
+
+  function encerrarTour(marcarConcluido = true) {
+    limparDestaque();
+    backdrop.classList.remove("ativo");
+    card.classList.remove("ativo");
+    localStorage.removeItem(KEY_ATIVO);
+    localStorage.removeItem(KEY_PASSO);
+    if (marcarConcluido) {
+      localStorage.setItem(KEY_CONCLUIDO, "1");
+    }
+  }
+
+  function irParaPasso(indice) {
+    if (indice < 0) indice = 0;
+    if (indice >= PASSOS.length) {
+      encerrarTour(true);
+      return;
+    }
+
+    const passo = PASSOS[indice];
+    localStorage.setItem(KEY_ATIVO, "1");
+    localStorage.setItem(KEY_PASSO, String(indice));
+
+    if (window.location.pathname !== passo.rota) {
+      window.location.href = passo.rota;
+      return;
+    }
+
+    passoAtual = indice;
+    limparDestaque();
+
+    const alvo = document.querySelector(passo.seletor);
+    if (alvo && alvo !== document.body && alvo.tagName !== "MAIN") {
+      alvoAtual = alvo;
+      alvo.classList.add("tour-destaque");
+      const altoDemais = alvo.getBoundingClientRect().height > window.innerHeight * 0.55;
+      alvo.scrollIntoView({ behavior: "smooth", block: altoDemais ? "start" : "center" });
+    }
+
+    elEtapa.textContent = `Passo ${indice + 1} de ${PASSOS.length}`;
+    elTitulo.textContent = passo.titulo;
+    elTexto.textContent = passo.texto;
+
+    elDots.innerHTML = "";
+    PASSOS.forEach((_, idx) => {
+      const dot = document.createElement("span");
+      dot.className = "tour-dot" + (idx === indice ? " ativo" : "");
+      elDots.appendChild(dot);
+    });
+
+    btnVoltar.style.visibility = indice === 0 ? "hidden" : "visible";
+    btnProximo.textContent = indice === PASSOS.length - 1 ? "Concluir ✓" : "Próximo →";
+
+    backdrop.classList.add("ativo");
+    card.classList.add("ativo");
+  }
+
+  btnVoltar.addEventListener("click", () => irParaPasso(passoAtual - 1));
+  btnProximo.addEventListener("click", () => irParaPasso(passoAtual + 1));
+  btnPular.addEventListener("click", () => encerrarTour(true));
+  backdrop.addEventListener("click", () => encerrarTour(true));
+
+  const rodapeBase = document.querySelector(".rodape-base");
+  if (rodapeBase) {
+    const btnReabrir = document.createElement("button");
+    btnReabrir.type = "button";
+    btnReabrir.className = "tour-btn-reabrir";
+    btnReabrir.textContent = "Rever tour guiado";
+    btnReabrir.addEventListener("click", () => {
+      localStorage.removeItem(KEY_CONCLUIDO);
+      irParaPasso(0);
+    });
+    rodapeBase.appendChild(btnReabrir);
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    const emAndamento = localStorage.getItem(KEY_ATIVO) === "1";
+    const jaConcluiu = localStorage.getItem(KEY_CONCLUIDO) === "1";
+
+    if (emAndamento) {
+      const idxSalvo = parseInt(localStorage.getItem(KEY_PASSO) || "0", 10);
+      irParaPasso(Number.isNaN(idxSalvo) ? 0 : idxSalvo);
+    } else if (!jaConcluiu) {
+      irParaPasso(0);
+    }
+  });
+})();
+</script>
+
 </body>
 </html>
