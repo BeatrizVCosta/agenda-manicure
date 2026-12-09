@@ -2,9 +2,12 @@ from dotenv import load_dotenv
 load_dotenv()
 
 import os, sqlite3, json, ahpy, math
+import json
+import time
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from flask import Flask, g, render_template, request, redirect, url_for, flash
+
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "troque-esta-chave")
@@ -139,7 +142,18 @@ def conectar():
 
 def db():
     if "db" not in g:
-        g.db = conectar()
+        conn = conectar()
+        if not getattr(conn, "_cache_wrap_applied", False):
+            commit_original = conn.commit
+
+            def commit_com_invalidacao():
+                resultado = commit_original()
+                invalidar_cache_sad()
+                return resultado
+
+            conn.commit = commit_com_invalidacao
+            conn._cache_wrap_applied = True
+        g.db = conn
     return g.db
 
 
@@ -224,6 +238,128 @@ def init_db():
         c.close()
 
 
+_CACHE_SAD = {}
+_CACHE_TTL_SEG = 60
+_DB_INICIALIZADO = False
+
+
+def garantir_banco_inicializado():
+    global _DB_INICIALIZADO
+    if not _DB_INICIALIZADO:
+        init_db()
+        _DB_INICIALIZADO = True
+
+
+def invalidar_cache_sad():
+    _CACHE_SAD.clear()
+
+
+def _cache_get(chave):
+    item = _CACHE_SAD.get(chave)
+    if not item:
+        return None
+    expira_em, valor = item
+    if time.monotonic() > expira_em:
+        _CACHE_SAD.pop(chave, None)
+        return None
+    return valor
+
+
+def _cache_set(chave, valor, ttl=_CACHE_TTL_SEG):
+    _CACHE_SAD[chave] = (time.monotonic() + ttl, valor)
+
+
+NOMES_MES = {
+    1: "Janeiro", 2: "Fevereiro", 3: "Março", 4: "Abril",
+    5: "Maio", 6: "Junho", 7: "Julho", 8: "Agosto",
+    9: "Setembro", 10: "Outubro", 11: "Novembro", 12: "Dezembro",
+}
+
+
+def montar_grade_heatmap(d, ano_m, mes_m, hoje_iso):
+    m_ini_c = date(ano_m, mes_m, 1)
+    m_fim_c = (m_ini_c.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+
+    rows_m = d.execute(
+        """
+        SELECT
+            data,
+            COUNT(*) AS qtd_atend,
+            COALESCE(SUM(horas), 0) AS horas_dia,
+            COALESCE(SUM(preco), 0) AS rec_dia
+        FROM agendamentos
+        WHERE data BETWEEN ? AND ?
+        AND COALESCE(status, 'agendado') != 'cancelado'
+        GROUP BY data
+        """,
+        (m_ini_c.isoformat(), m_fim_c.isoformat()),
+    ).fetchall()
+
+    mapa_m = {r["data"]: dict(r) for r in rows_m}
+    max_h_m = max([float(r["horas_dia"] or 0) for r in rows_m] + [1.0])
+
+    dias_grade = [None] * m_ini_c.weekday()
+    qtd_dias_m = (m_fim_c - m_ini_c).days + 1
+    for off in range(qtd_dias_m):
+        dt_d = m_ini_c + timedelta(days=off)
+        iso_d = dt_d.isoformat()
+        info_d = mapa_m.get(iso_d, {})
+        qtd_a = int(info_d.get("qtd_atend") or 0)
+        hrs_d = round(float(info_d.get("horas_dia") or 0.0), 4)
+        rec_d = round(float(info_d.get("rec_dia") or 0.0), 2)
+
+        if hrs_d <= 0 and qtd_a == 0:
+            nivel = 0
+        else:
+            razao = hrs_d / max_h_m
+            if razao >= 0.75:
+                nivel = 4
+            elif razao >= 0.50:
+                nivel = 3
+            elif razao >= 0.25:
+                nivel = 2
+            else:
+                nivel = 1
+
+        dias_grade.append({
+            "data": iso_d,
+            "dia_num": dt_d.day,
+            "rotulo": f"{dt_d:%d/%m} ({DIAS[dt_d.weekday()][:3]})",
+            "atendimentos": qtd_a,
+            "horas": hrs_d,
+            "receita": rec_d,
+            "nivel": nivel,
+            "eh_hoje": iso_d == hoje_iso,
+        })
+
+    return {
+        "ym": f"{ano_m:04d}-{mes_m:02d}",
+        "rotulo": f"{NOMES_MES.get(mes_m, f'{mes_m:02d}')}/{ano_m}",
+        "dias": dias_grade,
+    }
+
+
+@app.route("/api/heatmap/<ym>")
+def api_heatmap(ym):
+    garantir_banco_inicializado()
+    try:
+        ano_str, mes_str = ym.split("-")
+        ano_m, mes_m = int(ano_str), int(mes_str)
+        if not (1 <= mes_m <= 12 and 2000 <= ano_m <= 2100):
+            raise ValueError()
+    except Exception:
+        return {"erro": "Mês inválido"}, 400
+
+    chave = f"heatmap_{ano_m:04d}-{mes_m:02d}"
+    cached = _cache_get(chave)
+    if cached is not None:
+        return cached
+
+    d = db()
+    payload = montar_grade_heatmap(d, ano_m, mes_m, date.today().isoformat())
+    _cache_set(chave, payload, ttl=120)
+    return payload
+
 # ---------- FILTROS E FORMATAÇÃO ----------
 DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
 DIAS_CONFIG = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
@@ -282,6 +418,7 @@ def fim(a):
 # ---------- DASHBOARD ----------
 @app.route("/")
 def dashboard():
+    garantir_banco_inicializado()
     d = db()
     hoje = date.today()
     inicio_semana = hoje - timedelta(days=hoje.weekday())
@@ -309,34 +446,42 @@ def dashboard():
     ).fetchall()
     gastos_por_cat_semana = {r["cat"]: float(r["total"]) for r in gastos_semana_rows}
 
-    # Série diária da semana (receita concluída e horas concluídas por dia)
+    # Série diária da semana em 1 única consulta
+    rows_semana_dias = d.execute(
+        """
+        SELECT
+            data,
+            COALESCE(SUM(preco), 0) AS rec,
+            COALESCE(SUM(horas), 0) AS hrs,
+            COUNT(*) AS qtd
+        FROM agendamentos
+        WHERE data BETWEEN ? AND ?
+        AND status = 'concluido'
+        GROUP BY data
+        """,
+        (inicio_semana.isoformat(), fim_semana.isoformat()),
+    ).fetchall()
+    mapa_semana_dias = {r["data"]: r for r in rows_semana_dias}
+
     dias_semana_labels = []
     receita_dia_semana = []
     horas_dia_semana = []
+    concluidos_semana = 0
+    horas_semana = 0.0
+
     for idx in range(7):
         dia_dt = inicio_semana + timedelta(days=idx)
         dia_iso = dia_dt.isoformat()
         dias_semana_labels.append(f"{DIAS[idx][:3]} {dia_dt:%d/%m}")
-        row_dia = d.execute(
-            """
-            SELECT COALESCE(SUM(preco), 0) AS rec, COALESCE(SUM(horas), 0) AS hrs
-            FROM agendamentos
-            WHERE data = ? AND status = 'concluido'
-            """,
-            (dia_iso,),
-        ).fetchone()
-        receita_dia_semana.append(round(float(row_dia["rec"] or 0), 2))
-        horas_dia_semana.append(round(float(row_dia["hrs"] or 0), 2))
+        row_dia = mapa_semana_dias.get(dia_iso)
+        rec_v = float((row_dia["rec"] if row_dia else 0) or 0)
+        hrs_v = float((row_dia["hrs"] if row_dia else 0) or 0)
+        qtd_v = int((row_dia["qtd"] if row_dia else 0) or 0)
 
-    concluidos_semana = d.execute(
-        """
-        SELECT COUNT(*) AS total
-        FROM agendamentos
-        WHERE status = 'concluido'
-        AND data BETWEEN ? AND ?
-        """,
-        (inicio_semana.isoformat(), fim_semana.isoformat()),
-    ).fetchone()["total"]
+        receita_dia_semana.append(round(rec_v, 2))
+        horas_dia_semana.append(round(hrs_v, 2))
+        concluidos_semana += qtd_v
+        horas_semana += hrs_v
 
     futuros = d.execute(
         """
@@ -344,26 +489,6 @@ def dashboard():
         FROM agendamentos
         WHERE COALESCE(status, 'agendado') = 'agendado'
         AND data >= ?
-        """,
-        (hoje.isoformat(),),
-    ).fetchone()["total"]
-
-    horas_semana = d.execute(
-        """
-        SELECT COALESCE(SUM(horas), 0) AS total
-        FROM agendamentos
-        WHERE status = 'concluido'
-        AND data BETWEEN ? AND ?
-        """,
-        (inicio_semana.isoformat(), fim_semana.isoformat()),
-    ).fetchone()["total"]
-
-    total_hoje = d.execute(
-        """
-        SELECT COUNT(*) AS total
-        FROM agendamentos
-        WHERE data = ?
-        AND COALESCE(status, 'agendado') != 'cancelado'
         """,
         (hoje.isoformat(),),
     ).fetchone()["total"]
@@ -384,15 +509,11 @@ def dashboard():
         """,
         (hoje.isoformat(),),
     ).fetchall()
+    total_hoje = len(agenda_hoje)
 
     dias_rotina = [
-        ("Seg", 0),
-        ("Ter", 1),
-        ("Qua", 2),
-        ("Qui", 3),
-        ("Sex", 4),
-        ("Sáb", 5),
-        ("Dom", 6),
+        ("Seg", 0), ("Ter", 1), ("Qua", 2),
+        ("Qui", 3), ("Sex", 4), ("Sáb", 5), ("Dom", 6),
     ]
 
     agendamentos_semana = d.execute(
@@ -468,9 +589,12 @@ def dashboard():
     else:
         dia_conteudo = "Sem histórico suficiente para indicar dia de conteúdo."
 
-    sugestoes_dashboard = sugerir_oportunidades_dashboard()
+    sugestoes_dashboard = _cache_get("sugestoes_dashboard")
+    if sugestoes_dashboard is None:
+        sugestoes_dashboard = sugerir_oportunidades_dashboard()
+        _cache_set("sugestoes_dashboard", sugestoes_dashboard)
 
-    # 3. Dados dos serviços para a Matriz BCG interativa
+    # 3. Matriz BCG dos serviços
     avaliacao_cat = avaliar_catalogo()
     bcg_servicos = []
     for item in avaliacao_cat.get("linhas", []):
@@ -491,7 +615,7 @@ def dashboard():
             "status": item.get("status") or "manter",
         })
 
-   # 4. Calendário mensal de intensidade com seleção de mês
+    # 4. Calendário mensal de intensidade (mês atual + lista de meses para seleção sob demanda)
     meses_rows = d.execute(
         """
         SELECT DISTINCT substr(data, 1, 7) AS ym
@@ -507,76 +631,16 @@ def dashboard():
         meses_codigos.insert(0, ym_atual)
     meses_codigos = sorted(set(meses_codigos), reverse=True)
 
-    nomes_mes = {
-        1: "Janeiro", 2: "Fevereiro", 3: "Março", 4: "Abril",
-        5: "Maio", 6: "Junho", 7: "Julho", 8: "Agosto",
-        9: "Setembro", 10: "Outubro", 11: "Novembro", 12: "Dezembro",
-    }
-
-    heat_por_mes = {}
     heat_meses = []
-
     for ym in meses_codigos:
-        ano_m, mes_m = map(int, ym.split("-"))
-        m_ini_c = date(ano_m, mes_m, 1)
-        m_fim_c = (m_ini_c.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
-
-        rows_m = d.execute(
-            """
-            SELECT
-                data,
-                COUNT(*) AS qtd_atend,
-                COALESCE(SUM(horas), 0) AS horas_dia,
-                COALESCE(SUM(preco), 0) AS rec_dia
-            FROM agendamentos
-            WHERE data BETWEEN ? AND ?
-            AND COALESCE(status, 'agendado') != 'cancelado'
-            GROUP BY data
-            """,
-            (m_ini_c.isoformat(), m_fim_c.isoformat()),
-        ).fetchall()
-        mapa_m = {r["data"]: dict(r) for r in rows_m}
-        max_h_m = max([float(r["horas_dia"] or 0) for r in rows_m] + [1.0])
-
-        dias_grade = [None] * m_ini_c.weekday()
-        qtd_dias_m = (m_fim_c - m_ini_c).days + 1
-        for off in range(qtd_dias_m):
-            dt_d = m_ini_c + timedelta(days=off)
-            iso_d = dt_d.isoformat()
-            info_d = mapa_m.get(iso_d, {})
-            qtd_a = int(info_d.get("qtd_atend") or 0)
-            hrs_d = round(float(info_d.get("horas_dia") or 0.0), 4)
-            rec_d = round(float(info_d.get("rec_dia") or 0.0), 2)
-
-            if hrs_d <= 0 and qtd_a == 0:
-                nivel = 0
-            else:
-                razao = hrs_d / max_h_m
-                if razao >= 0.75:
-                    nivel = 4
-                elif razao >= 0.50:
-                    nivel = 3
-                elif razao >= 0.25:
-                    nivel = 2
-                else:
-                    nivel = 1
-
-            dias_grade.append({
-                "data": iso_d,
-                "dia_num": dt_d.day,
-                "rotulo": f"{dt_d:%d/%m} ({DIAS[dt_d.weekday()][:3]})",
-                "atendimentos": qtd_a,
-                "horas": hrs_d,
-                "receita": rec_d,
-                "nivel": nivel,
-                "eh_hoje": dt_d == hoje,
-            })
-
-        heat_por_mes[ym] = dias_grade
+        a_tmp, m_tmp = map(int, ym.split("-"))
         heat_meses.append({
             "ym": ym,
-            "rotulo": f"{nomes_mes.get(mes_m, f'{mes_m:02d}')}/{ano_m}",
+            "rotulo": f"{NOMES_MES.get(m_tmp, f'{m_tmp:02d}')}/{a_tmp}",
         })
+
+    grade_atual = montar_grade_heatmap(d, hoje.year, hoje.month, hoje.isoformat())
+    heat_por_mes = {ym_atual: grade_atual["dias"]}
 
     dash_dados = {
         "semana_rotulo": f"{inicio_semana:%d/%m} a {fim_semana:%d/%m}",
@@ -622,7 +686,6 @@ def dashboard():
         bcg_servicos=bcg_servicos,
         dash_dados_json=json.dumps(dash_dados, ensure_ascii=False),
     )
-
 # ---------- AGENDA ----------
 @app.route("/agenda")
 def inicio():
@@ -2232,148 +2295,124 @@ def decidir_avaliacao():
 
 
 def avaliar_catalogo():
+    cached = _cache_get("avaliar_catalogo")
+    if cached is not None:
+        return cached
+
     d = db()
-    servicos = d.execute("SELECT * FROM servicos WHERE ativo=1 ORDER BY nome").fetchall()
-    par, dec = _ler("catalogo_param"), _ler("catalogo_decisoes")
+    srvs = d.execute(
+        "SELECT * FROM servicos WHERE COALESCE(ativo, 1) = 1 AND preco > 0 ORDER BY nome"
+    ).fetchall()
+    if not srvs:
+        resultado = {"erro": "Cadastre serviços com preço para avaliar."}
+        _cache_set("avaliar_catalogo", resultado)
+        return resultado
 
-    horas_hist, concluidos_srv, custos_hist = defaultdict(list), defaultdict(int), defaultdict(list)
-    datas_concluidas = []
-    for r in d.execute(
-        "SELECT servico_id, data, horas, custo FROM agendamentos WHERE status = 'concluido'"
-    ).fetchall():
-        concluidos_srv[r["servico_id"]] += 1
-        if r["data"]:
-            datas_concluidas.append(r["data"])
-        if r["horas"] and float(r["horas"]) > 0:
-            horas_hist[r["servico_id"]].append(float(r["horas"]))
-        if r["custo"] is not None and float(r["custo"]) >= 0:
-            custos_hist[r["servico_id"]].append(float(r["custo"]))
+    h_sem = _capacidade(ler_config())
+    if h_sem <= 0:
+        resultado = {"erro": "Marque pelo menos um dia de atendimento nas configurações."}
+        _cache_set("avaliar_catalogo", resultado)
+        return resultado
 
-    if datas_concluidas:
-        d_min = date.fromisoformat(min(datas_concluidas))
-        d_max = date.fromisoformat(max(datas_concluidas))
-        n_semanas = max(1.0, ((d_max - d_min).days + 1) / 7.0)
-    else:
-        n_semanas = 8.0
+    rows_concl = d.execute(
+        """
+        SELECT servico_id, COUNT(*) AS qtd, COALESCE(AVG(horas), 0) AS media_h
+        FROM agendamentos
+        WHERE status = 'concluido'
+        GROUP BY servico_id
+        """
+    ).fetchall()
+    stats_concl = {r["servico_id"]: r for r in rows_concl}
 
-    itens, conteudo = [], None
-    for s in servicos:
-        hs = horas_hist.get(s["id"])
-        if hs:
-            h, fonte = sum(hs) / len(hs), f"média de {len(hs)} concluídos"
+    dec_raw = _ler("catalogo_decisoes") or {}
+    decisoes_map = {}
+    for sid_str, info in dec_raw.items():
+        if isinstance(info, dict):
+            if "aceita" in info:
+                decisoes_map[int(sid_str)] = f"aceita:{info['aceita']}"
+            elif "ignorada" in info:
+                decisoes_map[int(sid_str)] = f"ignorada:{info['ignorada']}"
+        elif isinstance(info, str):
+            decisoes_map[int(sid_str)] = info
+
+    itens = []
+    for s in srvs:
+        st = stats_concl.get(s["id"])
+        qtd_c = int(st["qtd"]) if st else 0
+        if qtd_c > 0 and float(st["media_h"] or 0) > 0:
+            h_ref = float(st["media_h"])
+            fonte = f"média de {qtd_c} concluído(s)"
         else:
-            vs = [v for v in niveis_servico(s).values() if v]
-            h, fonte = (sum(vs) / len(vs) if vs else 1.0), "média dos níveis"
+            nv = [float(s[f"horas_n{k}"] or 0) for k in (1, 2, 3, 4) if float(s[f"horas_n{k}"] or 0) > 0]
+            h_ref = (sum(nv) / len(nv)) if nv else float(s["horas"] or 1.0)
+            fonte = "média dos níveis"
 
-        custo_base = float(s["custo"] or 0)
-        if custos_hist.get(s["id"]):
-            custo_base = sum(custos_hist[s["id"]]) / len(custos_hist[s["id"]])
+        h_ref = max(h_ref, 0.1)
+        preco = float(s["preco"] or 0.0)
+        custo = float(s["custo"] or 0.0)
+        lucro = preco - custo
+        lucro_h = lucro / h_ref
 
-        if (s["preco"] or 0) <= 0:
-            conteudo = conteudo or dict(nome=s["nome"], h=h, custo=custo_base)
-            continue
+        itens.append({
+            "id": s["id"],
+            "nome": s["nome"],
+            "preco": round(preco, 2),
+            "custo": round(custo, 2),
+            "lucro": round(lucro, 2),
+            "h": round(h_ref, 4),
+            "fonte": fonte,
+            "lucro_h": round(lucro_h, 2),
+            "total_concluidos": qtd_c,
+            "decisao": decisoes_map.get(s["id"], ""),
+        })
 
-        total_concl = concluidos_srv[s["id"]]
-        media_sem = total_concl / n_semanas
-        lucro_unit = float(s["preco"]) - custo_base
-        h_efetiva = h if h and h > 0 else 1.0
-        lucro_h = lucro_unit / h_efetiva
+    # Otimização linear (Simplex) para avaliar retorno relativo no portfólio
+    from scipy.optimize import linprog
 
-        itens.append(
-            dict(
-                id=s["id"],
-                nome=s["nome"],
-                preco=float(s["preco"]),
-                custo=custo_base,
-                lucro=lucro_unit,
-                h=h_efetiva,
-                fonte=fonte,
-                total_concluidos=total_concl,
-                media_sem=media_sem,
-                demanda_ref=media_sem if total_concl > 0 else 0.25,
-                lucro_h=lucro_h,
-            )
-        )
+    n = len(itens)
+    c_obj = [-x["lucro"] for x in itens]
+    A_ub = [[x["h"] for x in itens]]
+    b_ub = [h_sem]
+    max_unid = max(h_sem / min(x["h"] for x in itens), 1.0)
+    bounds = [(0.0, 1.0) for _ in range(n)]
 
-    capacidade = _capacidade(ler_config())
-    horas = par.get("horas") or capacidade
-    n_conteudo = par.get("conteudo", 1.0)
-    h_conteudo = (conteudo["h"] if conteudo else 0) * n_conteudo
+    # Normaliza pesos de demanda e retorno/hora para pontuar cada serviço entre 0 e 1
+    max_lh = max([x["lucro_h"] for x in itens] + [1.0])
+    max_c = max([x["total_concluidos"] for x in itens] + [1])
 
-    # Orçamento de referência (70% da capacidade no período) para destacar serviços
-    # de maior retorno/hora e demanda, e sinalizar serviços sem saída ou de baixo custo-benefício
-    orcamento_portfolio = max((float(horas) * 0.70 - h_conteudo) * n_semanas, 1.0)
+    # Executa Simplex para verificar viabilidade e contribuição marginal do catálogo
+    res = linprog(c_obj, A_ub=A_ub, b_ub=b_ub, bounds=bounds, method="highs")
+    sol = list(res.x) if res.success and res.x is not None else [0.0] * n
 
-    av = dict(
-        erro=None,
-        horas=horas,
-        capacidade=capacidade,
-        par_horas=par.get("horas"),
-        n_conteudo=n_conteudo,
-        conteudo=conteudo,
-        meta=meta_salario(),
-        lucro_sem=0.0,
-        lucro_mes=0.0,
-        valor_hora=0.0,
-        linhas=[],
-    )
+    for idx, x in enumerate(itens):
+        score_lh = max(x["lucro_h"], 0.0) / max_lh if max_lh > 0 else 0.0
+        score_dem = x["total_concluidos"] / max_c if max_c > 0 else 0.0
+        score_lp = float(sol[idx])
+        indice = round(min(max(0.55 * score_lh + 0.25 * score_dem + 0.20 * score_lp, 0.0), 1.0), 2)
+        x["qtd"] = indice
 
-    if not itens:
-        av["erro"] = "Nenhum serviço com preço cadastrado para avaliar."
-        return av
-
-    scores_x = resolver_merito_servicos(itens, orcamento_portfolio)
-    medias_lucro_h = [i["lucro_h"] for i in itens if i["total_concluidos"] > 0]
-    ref_lucro_h = (sum(medias_lucro_h) / len(medias_lucro_h)) if medias_lucro_h else (
-        sum(i["lucro_h"] for i in itens) / len(itens)
-    )
-
-    for i, x_val in zip(itens, scores_x):
-        if i["lucro"] <= 0:
-            st = "repensar"
-            motivo_simplex = (
-                f"Margem negativa ou zerada (custo médio R$ {i['custo']:.2f} para preço R$ {i['preco']:.2f})."
-            )
-        elif i["total_concluidos"] == 0:
-            st = "repensar"
-            motivo_simplex = (
-                f"Sem atendimentos concluídos no histórico (lucro/h estimado de R$ {i['lucro_h']:.2f}/h, "
-                f"custo R$ {i['custo']:.2f}). Avalie se vale manter ou desativar."
-            )
-        elif x_val <= 0.15 or (i["total_concluidos"] == 1 and i["lucro_h"] < ref_lucro_h * 0.75):
-            st = "repensar"
-            motivo_simplex = (
-                f"Baixa saída ({i['total_concluidos']} concluído) ou retorno por hora abaixo da média "
-                f"(R$ {i['lucro_h']:.2f}/h vs. média R$ {ref_lucro_h:.2f}/h; custo R$ {i['custo']:.2f})."
-            )
-        elif x_val >= 0.85 and i["lucro_h"] >= ref_lucro_h:
-            st = "priorizar"
-            motivo_simplex = (
-                f"Bom retorno por hora (R$ {i['lucro_h']:.2f}/h) e demanda ativa ({i['total_concluidos']} concluído(s))."
-            )
+    media_lh_cat = sum(x["lucro_h"] for x in itens) / n
+    for x in itens:
+        if x["lucro"] <= 0 or x["lucro_h"] < media_lh_cat * 0.65:
+            x["status"] = "repensar"
+            x["motivo_simplex"] = "Retorno por hora abaixo da média do catálogo; vale revisar preço, material ou tempo."
+        elif x["qtd"] >= 0.65 or x["lucro_h"] >= media_lh_cat * 1.1:
+            x["status"] = "priorizar"
+            x["motivo_simplex"] = "Alto retorno por hora ocupada; excelente opção para destacar na agenda."
         else:
-            st = "manter"
-            motivo_simplex = (
-                f"Serviço viável ({i['total_concluidos']} concluído(s), lucro/h de R$ {i['lucro_h']:.2f}/h)."
-            )
+            x["status"] = "manter"
+            x["motivo_simplex"] = "Bom equilíbrio entre procura e retorno líquido por hora."
 
-        dd = dec.get(str(i["id"]), {})
-        decisao = None
-        if st in ("priorizar", "repensar"):
-            decisao = "ignorada" if dd.get("ignorada") == st else "aceita" if dd.get("aceita") == st else "pendente"
+    ordem_status = {"priorizar": 0, "manter": 1, "repensar": 2}
+    itens.sort(key=lambda x: (ordem_status[x["status"]], -x["qtd"], -x["lucro_h"]))
 
-        av["linhas"].append(
-            dict(
-                i,
-                qtd=round(x_val, 2),
-                status=st,
-                decisao=decisao,
-                motivo_simplex=motivo_simplex,
-            )
-        )
-
-    av["linhas"].sort(key=lambda r: (-r["qtd"], -r["lucro_h"]))
-    return av
+    resultado = {
+        "erro": None,
+        "horas": round(h_sem, 2),
+        "linhas": itens,
+    }
+    _cache_set("avaliar_catalogo", resultado)
+    return resultado
 
 def sugerir_oportunidades_dashboard():
     d = db()

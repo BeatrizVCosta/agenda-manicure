@@ -839,9 +839,22 @@
     heatSelect.value = inicial;
     renderizarMesHeatmap(inicial);
 
-    heatSelect.addEventListener("change", () => {
+    heatSelect.addEventListener("change", async () => {
+      const ymEscolhido = heatSelect.value;
+      infoHeat.textContent = "Carregando mês selecionado...";
+      if (!heatPorMes[ymEscolhido]) {
+        try {
+          const resp = await fetch(`/api/heatmap/${encodeURIComponent(ymEscolhido)}`);
+          if (resp.ok) {
+            const dataApi = await resp.json();
+            heatPorMes[ymEscolhido] = dataApi.dias || [];
+          }
+        } catch (_) {
+          heatPorMes[ymEscolhido] = [];
+        }
+      }
       infoHeat.textContent = "Toque em um dia para ver quantidade de atendimentos, horas e valor.";
-      renderizarMesHeatmap(heatSelect.value);
+      renderizarMesHeatmap(ymEscolhido);
     });
   }
 })();
