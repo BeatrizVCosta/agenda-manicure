@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block c %}
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
 
 <style>
   .dash-topo {
@@ -137,7 +137,24 @@
     border: 1px solid #eee3e3;
     font-size: .74rem;
   }
-  .bcg-quad strong { display: block; color: var(--rose-d); }
+  .bcg-quad-titulo {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--rose-d);
+    font-weight: 700;
+  }
+  .bcg-cor-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    border: 1px solid rgba(0, 0, 0, .12);
+  }
+  .bcg-cor-estrela { background: #d96b82; }
+  .bcg-cor-vaca { background: #75414a; }
+  .bcg-cor-interrogacao { background: #d49412; }
+  .bcg-cor-revisar { background: #8f8488; }
   .bcg-chips {
     display: flex;
     flex-wrap: wrap;
@@ -376,71 +393,7 @@
   </section>
 </div>
 
-<!-- Matriz BCG interativa dos serviços -->
-<div class="passo"><span class="n">2</span>Matriz BCG dos serviços</div>
-<div class="bcg-layout" style="margin-bottom:12px">
-  <section class="card">
-    <div class="card-hd">
-      <b>Lucro/hora × Concluídos</b>
-      <span class="tag">Clique no ponto</span>
-    </div>
-    <div class="grafico-wrap bcg">
-      <canvas id="graficoBcg" aria-label="Matriz BCG interativa dos serviços"></canvas>
-    </div>
-    <div class="bcg-quadrantes-leg">
-      <div class="bcg-quad"><strong>Vacas leiteiras</strong>↑ Concluídos · ↓ Lucro/h</div>
-      <div class="bcg-quad"><strong>Estrelas</strong>↑ Concluídos · ↑ Lucro/h</div>
-      <div class="bcg-quad"><strong>Revisar</strong>↓ Concluídos · ↓ Lucro/h</div>
-      <div class="bcg-quad"><strong>Interrogações</strong>↓ Concluídos · ↑ Lucro/h</div>
-    </div>
-  </section>
-
-  <section class="card" style="border-left-color:var(--ouro)">
-    <div class="card-hd">
-      <b id="bcg-srv-nome" style="color:var(--rose-d)">Selecione um serviço</b>
-      <span class="tag neutro" id="bcg-srv-quad">BCG</span>
-    </div>
-    <small id="bcg-srv-sub">Clique em um ponto no gráfico ou escolha um serviço abaixo.</small>
-
-    <div class="bcg-chips" id="bcg-chips"></div>
-
-    <div class="bcg-metricas">
-      <div class="bcg-box">
-        <small>Lucro por hora</small>
-        <strong id="bcg-m-lh">—</strong>
-      </div>
-      <div class="bcg-box">
-        <small>Concluídos</small>
-        <strong id="bcg-m-concl">—</strong>
-      </div>
-      <div class="bcg-box">
-        <small>Duração média</small>
-        <strong id="bcg-m-dur">—</strong>
-      </div>
-      <div class="bcg-box">
-        <small>Custo material</small>
-        <strong id="bcg-m-custo">—</strong>
-      </div>
-    </div>
-
-    <div style="margin-top:10px">
-      <div class="row sp">
-        <small>Preço vs. Custo de material</small>
-        <small id="bcg-m-preco-lbl">—</small>
-      </div>
-      <div class="barra-preco-custo" aria-hidden="true">
-        <div class="parte-lucro" id="bcg-barra-lucro" style="width:70%"></div>
-        <div class="parte-custo" id="bcg-barra-custo" style="width:30%"></div>
-      </div>
-      <div class="row sp" style="margin-top:4px">
-        <small style="color:#7a5a0c;font-weight:650" id="bcg-leg-lucro">Lucro: —</small>
-        <small style="color:var(--rose-d);font-weight:650" id="bcg-leg-custo">Material: —</small>
-      </div>
-    </div>
-  </section>
-</div>
-
-<div class="passo"><span class="n">3</span>Rotina semanal e agenda de hoje</div>
+<div class="passo"><span class="n">2</span>Rotina semanal, movimento e agenda de hoje</div>
 <section class="card" style="margin-bottom:12px">
   <div class="card-hd">
     <b>Semana de trabalho</b>
@@ -453,6 +406,33 @@
         <small>{{ d.informacao }}</small>
       </div>
     {% endfor %}
+  </div>
+</section>
+
+<!-- Calendário mensal de movimento posicionado mais acima -->
+<section class="card" style="margin-bottom:12px">
+  <div class="card-hd">
+    <b>Calendário de movimento</b>
+    <div class="heat-controles">
+      <label for="heat-mes-select" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)">Selecionar mês</label>
+      <select id="heat-mes-select" class="heat-select" aria-label="Selecionar mês do calendário de movimento"></select>
+      <span class="heat-legenda">
+        Menos
+        <i class="heat-n0"></i>
+        <i class="heat-n1"></i>
+        <i class="heat-n2"></i>
+        <i class="heat-n3"></i>
+        <i class="heat-n4"></i>
+        Mais
+      </span>
+    </div>
+  </div>
+  <div class="heat-dias-semana" aria-hidden="true">
+    <span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span><span>Dom</span>
+  </div>
+  <div class="heat-grade" id="heat-grade" role="grid" aria-label="Calendário mensal de intensidade"></div>
+  <div class="detalhe-interativo" id="info-heat">
+    Toque em um dia para ver quantidade de atendimentos, horas e valor.
   </div>
 </section>
 
@@ -506,34 +486,84 @@
   </section>
 </div>
 
-<section class="card" style="margin-bottom:12px">
-  <div class="card-hd">
-    <b>Calendário de movimento</b>
-    <div class="heat-controles">
-      <label for="heat-mes-select" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)">Selecionar mês</label>
-      <select id="heat-mes-select" class="heat-select" aria-label="Selecionar mês do calendário de movimento"></select>
-      <span class="heat-legenda">
-        Menos
-        <i class="heat-n0"></i>
-        <i class="heat-n1"></i>
-        <i class="heat-n2"></i>
-        <i class="heat-n3"></i>
-        <i class="heat-n4"></i>
-        Mais
-      </span>
+<!-- Matriz BCG interativa dos serviços -->
+<div class="passo"><span class="n">3</span>Matriz BCG dos serviços</div>
+<div class="bcg-layout" style="margin-bottom:12px">
+  <section class="card">
+    <div class="card-hd">
+      <b>Lucro/hora × Concluídos</b>
+      <span class="tag">Clique no ponto</span>
     </div>
-  </div>
-  <div class="heat-dias-semana" aria-hidden="true">
-    <span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span><span>Dom</span>
-  </div>
-  <div class="heat-grade" id="heat-grade" role="grid" aria-label="Calendário mensal de intensidade"></div>
-  <div class="detalhe-interativo" id="info-heat">
-    Toque em um dia para ver quantidade de atendimentos, horas e valor.
-  </div>
-</section>
+    <div class="grafico-wrap bcg">
+      <canvas id="graficoBcg" aria-label="Matriz BCG interativa dos serviços"></canvas>
+    </div>
+    <div class="bcg-quadrantes-leg">
+      <div class="bcg-quad">
+        <span class="bcg-quad-titulo"><i class="bcg-cor-dot bcg-cor-vaca" aria-hidden="true"></i>Vacas leiteiras</span>
+        ↑ Concluídos · ↓ Lucro/h
+      </div>
+      <div class="bcg-quad">
+        <span class="bcg-quad-titulo"><i class="bcg-cor-dot bcg-cor-estrela" aria-hidden="true"></i>Estrelas</span>
+        ↑ Concluídos · ↑ Lucro/h
+      </div>
+      <div class="bcg-quad">
+        <span class="bcg-quad-titulo"><i class="bcg-cor-dot bcg-cor-revisar" aria-hidden="true"></i>Revisar</span>
+        ↓ Concluídos · ↓ Lucro/h
+      </div>
+      <div class="bcg-quad">
+        <span class="bcg-quad-titulo"><i class="bcg-cor-dot bcg-cor-interrogacao" aria-hidden="true"></i>Interrogações</span>
+        ↓ Concluídos · ↑ Lucro/h
+      </div>
+    </div>
+  </section>
+
+  <section class="card" style="border-left-color:var(--ouro)">
+    <div class="card-hd">
+      <b id="bcg-srv-nome" style="color:var(--rose-d)">Selecione um serviço</b>
+      <span class="tag neutro" id="bcg-srv-quad">BCG</span>
+    </div>
+    <small id="bcg-srv-sub">Clique em um ponto no gráfico ou escolha um serviço abaixo.</small>
+
+    <div class="bcg-chips" id="bcg-chips"></div>
+
+    <div class="bcg-metricas">
+      <div class="bcg-box">
+        <small>Lucro por hora</small>
+        <strong id="bcg-m-lh">—</strong>
+      </div>
+      <div class="bcg-box">
+        <small>Concluídos</small>
+        <strong id="bcg-m-concl">—</strong>
+      </div>
+      <div class="bcg-box">
+        <small>Duração média</small>
+        <strong id="bcg-m-dur">—</strong>
+      </div>
+      <div class="bcg-box">
+        <small>Custo material</small>
+        <strong id="bcg-m-custo">—</strong>
+      </div>
+    </div>
+
+    <div style="margin-top:10px">
+      <div class="row sp">
+        <small>Preço vs. Custo de material</small>
+        <small id="bcg-m-preco-lbl">—</small>
+      </div>
+      <div class="barra-preco-custo" aria-hidden="true">
+        <div class="parte-lucro" id="bcg-barra-lucro" style="width:70%"></div>
+        <div class="parte-custo" id="bcg-barra-custo" style="width:30%"></div>
+      </div>
+      <div class="row sp" style="margin-top:4px">
+        <small style="color:#7a5a0c;font-weight:650" id="bcg-leg-lucro">Lucro: —</small>
+        <small style="color:var(--rose-d);font-weight:650" id="bcg-leg-custo">Material: —</small>
+      </div>
+    </div>
+  </section>
+</div>
 
 <script>
-(() => {
+window.addEventListener("DOMContentLoaded", () => {
   const dados = {{ dash_dados_json|safe }};
   const infoSemana = document.getElementById("info-semana");
   const infoComp = document.getElementById("info-composicao");
@@ -857,7 +887,7 @@
       renderizarMesHeatmap(ymEscolhido);
     });
   }
-})();
+});
 </script>
 
 {% endblock %}

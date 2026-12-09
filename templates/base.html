@@ -29,7 +29,8 @@
   <label for="menu" class="veu" aria-label="Fechar menu"></label>
   <main>
     {% for m in get_flashed_messages() %}<div class="flash" role="status">{{ m }}</div>{% endfor %}
-    {% block c %}{% endblock %}
+    {% block c %}
+    {% endblock %}
   </main>
   <script>
     if ("serviceWorker" in navigator) {
@@ -38,5 +39,101 @@
       });
     }
   </script>
+  <style>
+    .rodape-sad {
+      margin: 28px auto 0;
+      padding: 18px 16px 22px;
+      border-top: 1px solid #e7d9dc;
+      background: linear-gradient(180deg, rgba(250, 245, 246, 0.6) 0%, #f6eff0 100%);
+      color: var(--muted);
+      font-size: .78rem;
+      line-height: 1.5;
+    }
+    .rodape-sad-inner {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1.25fr 1.15fr 1fr;
+      gap: 16px 24px;
+      align-items: start;
+    }
+    .rodape-col h4 {
+      margin: 0 0 5px;
+      font-size: .8rem;
+      font-weight: 800;
+      color: var(--rose-d);
+      letter-spacing: .01em;
+    }
+    .rodape-col p {
+      margin: 0 0 4px;
+    }
+    .rodape-col p:last-child {
+      margin-bottom: 0;
+    }
+    .rodape-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 6px;
+    }
+    .rodape-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--rosa);
+      color: var(--rose-d);
+      font-size: .7rem;
+      font-weight: 700;
+      border: 1px solid #e5cfd4;
+    }
+    .rodape-base {
+      max-width: 1040px;
+      margin: 14px auto 0;
+      padding-top: 10px;
+      border-top: 1px dashed #e2d1d5;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 6px 16px;
+      font-size: .73rem;
+    }
+    @media (max-width: 760px) {
+      .rodape-sad-inner {
+        grid-template-columns: 1fr;
+        gap: 14px;
+      }
+    }
+  </style>
+
+  <footer class="rodape-sad" role="contentinfo">
+    <div class="rodape-sad-inner">
+      <div class="rodape-col">
+        <h4>Agenda Nails · Sistema de Apoio à Decisão</h4>
+        <p>Plataforma de apoio à gestão operacional e financeira para estúdio de nail design, mantendo a decisão final sempre com a profissional.</p>
+        <div class="rodape-badges">
+          <span class="rodape-badge">AHP</span>
+          <span class="rodape-badge">Simplex</span>
+        </div>
+      </div>
+
+      <div class="rodape-col">
+        <h4>Vínculo Institucional</h4>
+        <p><strong>Disciplina:</strong> Sistemas de Apoio à Decisão (SAD)</p>
+        <p><strong>Curso:</strong> Bacharelado em Sistemas de Informação</p>
+        <p><strong>Instituição:</strong> CERES · Universidade Federal do Rio Grande do Norte (UFRN)</p>
+      </div>
+
+      <div class="rodape-col">
+        <h4>Desenvolvimento &amp; Arquitetura</h4>
+        <p><strong>Desenvolvedoras:</strong> Beatriz Vitória da Costa, Giovanna Kailany de Melo e Maria Eloisa da Silva Santos</p>
+        <p><strong>Tecnologias:</strong> Python · Flask · PostgreSQL / SQLite · PWA</p>
+      </div>
+    </div>
+
+    <div class="rodape-base">
+      <span>Projeto acadêmico desenvolvido no CERES/UFRN — Caicó/RN</span>
+      <span>2026</span>
+      <span>Uso exclusivo para gestão do estúdio e avaliação na disciplina de SAD</span>
+    </div>
+  </footer>
 </body>
 </html>
