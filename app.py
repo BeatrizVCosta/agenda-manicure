@@ -642,6 +642,8 @@ def dashboard():
     grade_atual = montar_grade_heatmap(d, hoje.year, hoje.month, hoje.isoformat())
     heat_por_mes = {ym_atual: grade_atual["dias"]}
 
+    mix_restante = otimizar_mix_restante_semana(0)
+
     dash_dados = {
         "semana_rotulo": f"{inicio_semana:%d/%m} a {fim_semana:%d/%m}",
         "receita_semana": round(float(fin_semana["rec"] or 0), 2),
@@ -659,6 +661,7 @@ def dashboard():
         "heat_mes_padrao": ym_atual,
         "heat_meses": heat_meses,
         "heat_por_mes": heat_por_mes,
+        "mix_simplex_semana": mix_restante,
     }
 
     return render_template(
@@ -684,6 +687,7 @@ def dashboard():
         oportunidades_semana=sugestoes_dashboard["semana"],
         todas_oportunidades=sugestoes_dashboard["todas"],
         bcg_servicos=bcg_servicos,
+        mix_simplex=mix_restante,
         dash_dados_json=json.dumps(dash_dados, ensure_ascii=False),
     )
 # ---------- AGENDA ----------
@@ -2414,59 +2418,183 @@ def avaliar_catalogo():
     _cache_set("avaliar_catalogo", resultado)
     return resultado
 
+def otimizar_mix_restante_semana(semana_offset=0):
+    chave_cache = f"mix_simplex_sem_{semana_offset}"
+    cached = _cache_get(chave_cache)
+    if cached is not None:
+        return cached
+
+    d = db()
+    cfg = ler_config()
+    ini, fim_ = intervalo_semana(semana_offset)
+
+    # 1. Calcula quantos dias úteis restam no período (de hoje até domingo)
+    dias_validos = 0
+    cursor = ini
+    while cursor <= fim_:
+        if DIAS_CONFIG[cursor.weekday()] in cfg["dias_funcionamento"]:
+            dias_validos += 1
+        cursor += timedelta(days=1)
+
+    horas_dia = _capacidade(cfg) / max(len(cfg["dias_funcionamento"]), 1)
+    capacidade_periodo = horas_dia * dias_validos
+
+    # 2. Horas e quantidades já preenchidas na agenda desta semana
+    ocupados_rows = d.execute(
+        """
+        SELECT servico_id, COUNT(*) AS qtd, COALESCE(SUM(horas), 0) AS hrs
+        FROM agendamentos
+        WHERE data BETWEEN ? AND ?
+          AND COALESCE(status, 'agendado') != 'cancelado'
+        GROUP BY servico_id
+        """,
+        (ini.isoformat(), fim_.isoformat()),
+    ).fetchall()
+
+    horas_ocupadas = sum(float(r["hrs"] or 0) for r in ocupados_rows)
+    qtd_semana = {r["servico_id"]: int(r["qtd"]) for r in ocupados_rows}
+    horas_restantes = max(0.0, capacidade_periodo - horas_ocupadas)
+
+    # 3. Histórico concluído para teto de demanda semanal (compatível com SQLite e Postgres)
+    faixa_hist = d.execute(
+        "SELECT MIN(data) AS d_min, MAX(data) AS d_max FROM agendamentos WHERE status = 'concluido'"
+    ).fetchone()
+    if faixa_hist and faixa_hist["d_min"] and faixa_hist["d_max"]:
+        dias_hist = (date.fromisoformat(faixa_hist["d_max"]) - date.fromisoformat(faixa_hist["d_min"])).days + 1
+        semanas_hist = max(1, math.ceil(dias_hist / 7.0))
+    else:
+        semanas_hist = 1
+
+    hist_rows = d.execute(
+        """
+        SELECT servico_id, COUNT(*) AS total, COALESCE(AVG(horas), 0) AS media_h
+        FROM agendamentos
+        WHERE status = 'concluido'
+        GROUP BY servico_id
+        """
+    ).fetchall()
+    hist_map = {r["servico_id"]: r for r in hist_rows}
+
+    servicos = d.execute(
+        "SELECT * FROM servicos WHERE COALESCE(ativo, 1) = 1 AND preco > 0 ORDER BY nome"
+    ).fetchall()
+
+    itens = []
+    for s in servicos:
+        lucro = float(s["preco"] or 0) - float(s["custo"] or 0)
+        if lucro <= 0:
+            continue
+
+        h_info = hist_map.get(s["id"])
+        if h_info and float(h_info["media_h"] or 0) > 0:
+            duracao_h = float(h_info["media_h"])
+        else:
+            nv = [float(s[f"horas_n{k}"] or 0) for k in (1, 2, 3, 4) if float(s[f"horas_n{k}"] or 0) > 0]
+            duracao_h = (sum(nv) / len(nv)) if nv else float(s["horas"] or 1.0)
+
+        # Teto semanal estimado pelo histórico (ou mínimo de 2 atendimentos se serviço novo)
+        teto_semanal = max(2, math.ceil(int(h_info["total"]) / semanas_hist)) if h_info else 2
+        ja_marcados = qtd_semana.get(s["id"], 0)
+        teto_restante = max(0, teto_semanal - ja_marcados)
+
+        itens.append({
+            "id": s["id"],
+            "nome": s["nome"],
+            "lucro": round(lucro, 2),
+            "h": round(max(duracao_h, 0.25), 4),
+            "lucro_h": round(lucro / max(duracao_h, 0.25), 2),
+            "ja_marcados": ja_marcados,
+            "teto_semanal": teto_semanal,
+            "teto_restante": teto_restante,
+        })
+
+    if not itens or horas_restantes < min(x["h"] for x in itens):
+        resultado = {
+            "horas_restantes": round(horas_restantes, 2),
+            "horas_ocupadas": round(horas_ocupadas, 2),
+            "lucro_extra_maximo": 0.0,
+            "plano": [],
+        }
+        _cache_set(chave_cache, resultado)
+        return resultado
+
+    # 4. Simplex Inteiro (HiGHS): maximiza lucro respeitando horas livres e demanda restante
+    c_obj = [-x["lucro"] for x in itens]
+    A_ub = [[x["h"] for x in itens]]
+    b_ub = [horas_restantes]
+    bounds = [(0, x["teto_restante"]) for x in itens]
+
+    res = linprog(c=c_obj, A_ub=A_ub, b_ub=b_ub, bounds=bounds, integrality=1, method="highs")
+
+    plano = []
+    lucro_extra = 0.0
+    if res.success and res.x is not None:
+        for idx, val in enumerate(res.x):
+            qtd_int = int(round(val))
+            item = itens[idx]
+            lucro_item = qtd_int * item["lucro"]
+            lucro_extra += lucro_item
+            plano.append({
+                "servico_id": item["id"],
+                "nome": item["nome"],
+                "ja_agendados": item["ja_marcados"],
+                "teto_semanal": item["teto_semanal"],
+                "sugerir_mais": qtd_int,
+                "horas_necessarias": round(qtd_int * item["h"], 2),
+                "lucro_estimado": round(lucro_item, 2),
+                "lucro_h": item["lucro_h"],
+            })
+
+    plano.sort(key=lambda p: (-p["sugerir_mais"], -p["lucro_h"]))
+    resultado = {
+        "horas_restantes": round(horas_restantes, 2),
+        "horas_ocupadas": round(horas_ocupadas, 2),
+        "lucro_extra_maximo": round(lucro_extra, 2),
+        "plano": plano,
+    }
+    _cache_set(chave_cache, resultado)
+    return resultado
+
 def sugerir_oportunidades_dashboard():
     d = db()
-
-    # Analisa os serviços pelo Simplex
     avaliacao = avaliar_catalogo()
+    mix_semana = otimizar_mix_restante_semana(0)
 
-    classificacao_simplex = {
-        item["id"]: item
-        for item in avaliacao["linhas"]
-    }
+    classificacao_simplex = {item["id"]: item for item in avaliacao.get("linhas", [])}
+    meta_restante_simplex = {item["servico_id"]: item["sugerir_mais"] for item in mix_semana.get("plano", [])}
 
-    # Considera a semana atual
     periodo_busca = intervalo_semana(0)
     hoje = date.today().isoformat()
 
     servicos = d.execute("""
-        SELECT *
-        FROM servicos
+        SELECT * FROM servicos
         WHERE ativo = 1 AND preco > 0
         ORDER BY nome
     """).fetchall()
 
     alternativas = []
-
     for servico in servicos:
         sid = servico["id"]
         resultado_simplex = classificacao_simplex.get(sid)
-
-        # Ignora serviços que o Simplex recomenda repensar
         if resultado_simplex and resultado_simplex["status"] == "repensar":
             continue
 
         margem = float(servico["preco"] or 0) - float(servico["custo"] or 0)
-
         if margem <= 0:
             continue
 
-        # Testa os níveis de complexidade disponíveis
+        qtd_recomendada_restante = meta_restante_simplex.get(sid, 0)
+
         for nivel, duracao in niveis_servico(servico).items():
             if duracao is None or duracao <= 0:
                 continue
 
-            candidatos = buscar_horarios_disponiveis(
-                sid,
-                float(duracao),
-                periodo_busca
-            )
-
+            candidatos = buscar_horarios_disponiveis(sid, float(duracao), periodo_busca)
             classificados = classificar_horarios(
                 candidatos,
                 periodo_busca,
                 preferencias={"dias": [], "turno": "qualquer"},
-                servico=servico
+                servico=servico,
             )
 
             for candidato in classificados:
@@ -2477,131 +2605,81 @@ def sugerir_oportunidades_dashboard():
                     "duracao_horas": float(duracao),
                     "margem": margem,
                     "lucro_hora": margem / float(duracao),
-                    "status_simplex": (
-                        resultado_simplex["status"]
-                        if resultado_simplex else ""
-                    ),
+                    "status_simplex": resultado_simplex["status"] if resultado_simplex else "",
+                    "sugerir_mais_simplex": qtd_recomendada_restante,
                 })
-
                 alternativas.append(candidato)
 
     # Evita repetir serviço, data e horário
     melhores = {}
-
     for item in alternativas:
-        chave = (
-            item["servico_id"],
-            item["data"],
-            item["hora"]
-        )
-
+        chave = (item["servico_id"], item["data"], item["hora"])
         atual = melhores.get(chave)
-
         if (
             atual is None
             or item["pontuacao"] > atual["pontuacao"]
-            or (
-                item["pontuacao"] == atual["pontuacao"]
-                and item["lucro_hora"] > atual["lucro_hora"]
-            )
+            or (item["pontuacao"] == atual["pontuacao"] and item["lucro_hora"] > atual["lucro_hora"])
         ):
             melhores[chave] = item
 
-    # Ordenação: Simplex, AHP e rentabilidade por hora
-    ordem_simplex = {
-        "priorizar": 0,
-        "manter": 1,
-        "": 2
-    }
-
+    # Prioriza primeiro quem ainda tem vaga no plano ótimo da semana (sugerir_mais_simplex > 0)
+    ordem_simplex = {"priorizar": 0, "manter": 1, "": 2}
     classificadas = sorted(
         melhores.values(),
         key=lambda item: (
+            0 if item["sugerir_mais_simplex"] > 0 else 1,
             ordem_simplex.get(item["status_simplex"], 2),
             -item["pontuacao"],
             -item["lucro_hora"],
             item["data"],
-            item["hora"]
-        )
+            item["hora"],
+        ),
     )
 
-    # Formata uma oportunidade para exibição no dashboard
     def formatar_oportunidade(item):
         dia = date.fromisoformat(item["data"])
-
-        if item["status_simplex"] == "priorizar":
-            situacao = "Serviço recomendado para priorização pelo Simplex."
-        elif item["status_simplex"] == "manter":
-            situacao = "Serviço recomendado para manutenção pelo Simplex."
+        qtd_falta = item["sugerir_mais_simplex"]
+        if qtd_falta > 0:
+            situacao = f"Simplex recomenda encaixar mais {qtd_falta} atendimento(s) deste serviço na semana."
+        elif item["status_simplex"] == "priorizar":
+            situacao = "Cota semanal do Simplex já atingida, mas segue como serviço prioritário."
         else:
-            situacao = "Serviço sem classificação conclusiva pelo Simplex."
+            situacao = "Serviço recomendado para manutenção pelo Simplex."
 
         return {
             "data": item["data"],
-            "horario": (
-                f"{DIAS[dia.weekday()]} ({dia:%d/%m}) — "
-                f"{item['hora']} às {item['fim']}"
-            ),
-                "hora": item["hora"],
-                "fim": item["fim"],
-                "nome_dia": DIAS[dia.weekday()],
-                "nivel": item["nivel_servico"],
-                "duracao": duracao_texto(item["duracao_horas"] * 60),
-                "margem": item["margem"],
-                "lucro_hora": item["lucro_hora"],
-                "pontuacao": item["pontuacao"],
-                "status_simplex": item["status_simplex"],
-            "servico": (
-                f"{item['servico_nome']} — Nível {item['nivel_servico']} "
-                f"({duracao_texto(item['duracao_horas'] * 60)})"
-            ),
+            "horario": f"{DIAS[dia.weekday()]} ({dia:%d/%m}) — {item['hora']} às {item['fim']}",
+            "hora": item["hora"],
+            "fim": item["fim"],
+            "nome_dia": DIAS[dia.weekday()],
+            "nivel": item["nivel_servico"],
+            "duracao": duracao_texto(item["duracao_horas"] * 60),
+            "margem": item["margem"],
+            "lucro_hora": item["lucro_hora"],
+            "pontuacao": item["pontuacao"],
+            "status_simplex": item["status_simplex"],
+            "sugerir_mais_simplex": qtd_falta,
+            "servico": f"{item['servico_nome']} — Nível {item['nivel_servico']} ({duracao_texto(item['duracao_horas'] * 60)})",
             "justificativa": (
                 f"{situacao} "
                 f"Margem bruta estimada: {brl(item['margem'])} por atendimento. "
                 f"Retorno estimado: {brl(item['lucro_hora'])} por hora. "
                 f"Pontuação AHP: {item['pontuacao']:.2f}."
             ),
-            "pontuacao": item["pontuacao"],
-            "lucro_hora": item["lucro_hora"],
-            "status_simplex": item["status_simplex"],
         }
 
-    # Melhor oportunidade disponível para hoje
-    oportunidades_hoje = [
-        item for item in classificadas
-        if item["data"] == hoje
-    ]
+    oportunidades_hoje = [item for item in classificadas if item["data"] == hoje]
+    sugestao_hoje = formatar_oportunidade(oportunidades_hoje[0]) if oportunidades_hoje else None
 
-    sugestao_hoje = (
-        formatar_oportunidade(oportunidades_hoje[0])
-        if oportunidades_hoje else None
-    )
-
-    # Melhor oportunidade de cada um dos outros dias da semana
     melhores_por_dia = {}
-
     for item in classificadas:
-        if item["data"] == hoje:
-            continue
-
-        if item["data"] not in melhores_por_dia:
+        if item["data"] != hoje and item["data"] not in melhores_por_dia:
             melhores_por_dia[item["data"]] = item
-
-    oportunidades_semana = [
-        formatar_oportunidade(item)
-        for item in melhores_por_dia.values()
-    ]
-
-    # Lista completa para a página "Ver mais"
-    todas_oportunidades = [
-        formatar_oportunidade(item)
-        for item in classificadas
-    ]
 
     return {
         "hoje": sugestao_hoje,
-        "semana": oportunidades_semana,
-        "todas": todas_oportunidades
+        "semana": [formatar_oportunidade(item) for item in melhores_por_dia.values()],
+        "todas": [formatar_oportunidade(item) for item in classificadas],
     }
 
 init_db()

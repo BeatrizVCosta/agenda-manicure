@@ -59,6 +59,7 @@
   }
   .grafico-wrap.pizza { height: 165px; }
   .grafico-wrap.bcg { height: 225px; }
+  .grafico-wrap.simplex { height: 235px; }
   .detalhe-interativo {
     margin-top: 8px;
     padding: 8px 10px;
@@ -114,9 +115,7 @@
     word-break: break-word;
   }
 
-  /* Matriz BCG alinhada ao plano cartesiano:
-     Eixo X (esq -> dir): Lucro/h menor -> maior
-     Eixo Y (baixo -> cima): Concluídos menor -> maior */
+  /* Matriz BCG e Layout em Duas Colunas */
   .bcg-layout {
     display: grid;
     grid-template-columns: 1.35fr 1fr;
@@ -124,6 +123,13 @@
     align-items: start;
   }
   .bcg-layout > .card { margin-bottom: 0; }
+  .coluna-empilhada {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .coluna-empilhada > .card { margin-bottom: 0; }
+
   .bcg-quadrantes-leg {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -205,6 +211,84 @@
   .barra-preco-custo .parte-custo {
     background: var(--rose-d);
     height: 100%;
+  }
+
+  /* Plano ótimo dinâmico do Simplex */
+  .simplex-legenda-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .simplex-leg-box {
+    padding: 7px 10px;
+    border-radius: 9px;
+    background: var(--bg);
+    border: 1px solid #eee3e3;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: .78rem;
+  }
+  .simplex-leg-esq {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--muted);
+    font-weight: 650;
+  }
+  .simplex-bolinha {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    min-width: 11px;
+    border-radius: 50%;
+  }
+  .simplex-leg-box strong {
+    font-size: .95rem;
+    color: var(--txt);
+  }
+  .spx-resumo-lista {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .spx-resumo-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 9px;
+    background: var(--bg);
+    border: 1px solid #eee3e3;
+    border-left: 3px solid #cbbbc0;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color .15s ease, transform .1s ease;
+  }
+  .spx-resumo-row:hover {
+    border-color: var(--rose);
+    transform: translateX(2px);
+  }
+  .spx-resumo-row.tem-vaga {
+    border-left-color: var(--ouro);
+    background: #fdfaf3;
+  }
+  .spx-placar {
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: .8rem;
+    font-weight: 800;
+    background: #ece3e5;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .spx-resumo-row.tem-vaga .spx-placar {
+    background: #fdf3d7;
+    color: #7a5a0c;
   }
 
   /* Calendário mensal de intensidade com seleção de mês e dias visíveis */
@@ -299,7 +383,8 @@
   }
   @media (max-width: 640px) {
     .dash-kpis,
-    .dash-grid-2 {
+    .dash-grid-2,
+    .simplex-legenda-cards {
       grid-template-columns: 1fr;
     }
     .faixa {
@@ -393,7 +478,7 @@
   </section>
 </div>
 
-<div class="passo"><span class="n">2</span>Rotina semanal, movimento e agenda de hoje</div>
+<div class="passo"><span class="n">2</span>Rotina semanal e movimento</div>
 <section class="card" style="margin-bottom:12px">
   <div class="card-hd">
     <b>Semana de trabalho</b>
@@ -409,7 +494,7 @@
   </div>
 </section>
 
-<!-- Calendário mensal de movimento posicionado mais acima -->
+<!-- Calendário mensal de movimento -->
 <section class="card" style="margin-bottom:12px">
   <div class="card-hd">
     <b>Calendário de movimento</b>
@@ -436,53 +521,131 @@
   </div>
 </section>
 
-<div class="dash-grid-2">
-  <section class="card">
-    <div class="card-hd">
-      <b>Agenda de hoje</b>
-      <span class="tag">{{ total_hoje|default(0) }} marcado(s)</span>
-    </div>
-    {% if agenda_hoje %}
-      <div style="margin-top:6px">
-        {% for item in agenda_hoje %}
-          <div class="agenda-linha">
-            <span class="hora-pill">{{ item.hora }}</span>
-            <div style="flex:1;min-width:0">
-              <strong style="display:block;font-size:.9rem">{{ item.cliente }}</strong>
-              <small>{{ item.servico }}</small>
+<!-- Passo 3: Plano ótimo dinâmico do Simplex + Agenda de hoje encostada -->
+<div class="bcg-layout" style="margin-bottom:12px">
+  <!-- Coluna Esquerda: Gráfico Simplex + Agenda de Hoje empilhados -->
+  <div class="coluna-empilhada">
+    <section class="card">
+      <div class="card-hd">
+        <b>Mix ideal para o restante da semana</b>
+        <span class="tag">Clique na barra</span>
+      </div>
+      <div class="grafico-wrap simplex">
+        <canvas id="graficoSimplex" aria-label="Gráfico interativo do mix ótimo da semana"></canvas>
+      </div>
+
+      {% set tot_agendados = mix_simplex.plano | sum(attribute='ja_agendados') %}
+      {% set tot_sugeridos = mix_simplex.plano | sum(attribute='sugerir_mais') %}
+      <div class="simplex-legenda-cards">
+        <div class="simplex-leg-box">
+          <span class="simplex-leg-esq">
+            <span class="simplex-bolinha" style="background:#75414a"></span>
+            Já agendados na semana
+          </span>
+          <strong style="color:var(--rose-d)">{{ tot_agendados }}</strong>
+        </div>
+        <div class="simplex-leg-box" style="background:#fdfaf3;border-color:#ede0bd">
+          <span class="simplex-leg-esq">
+            <span class="simplex-bolinha" style="background:#c19a38"></span>
+            Vagas ótimas sugeridas
+          </span>
+          <strong style="color:#7a5a0c">+{{ tot_sugeridos }}</strong>
+        </div>
+      </div>
+
+      <div class="detalhe-interativo" id="info-simplex-geral">
+        Saldo livre: <b>{{ mix_simplex.horas_restantes|h_br }}</b> · Potencial extra máximo: <b>{{ mix_simplex.lucro_extra_maximo|brl }}</b>.
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-hd">
+        <b>Agenda de hoje</b>
+        <span class="tag">{{ total_hoje|default(0) }} marcado(s)</span>
+      </div>
+      {% if agenda_hoje %}
+        <div style="margin-top:6px">
+          {% for item in agenda_hoje %}
+            <div class="agenda-linha">
+              <span class="hora-pill">{{ item.hora }}</span>
+              <div style="flex:1;min-width:0">
+                <strong style="display:block;font-size:.9rem">{{ item.cliente }}</strong>
+                <small>{{ item.servico }}</small>
+              </div>
+              <span class="tag {{ item.status }}">{{ item.status }}</span>
             </div>
-            <span class="tag {{ item.status }}">{{ item.status }}</span>
-          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="vazio" style="margin-top:8px">Nenhum atendimento hoje.</div>
+      {% endif %}
+    </section>
+  </div>
+
+  <!-- Coluna Direita: Metas recomendadas da semana -->
+  <section class="card" style="border-left-color:var(--ouro)">
+    <div id="spx-visao-geral">
+      <div class="card-hd">
+        <b style="color:var(--rose-d)">Metas recomendadas da semana</b>
+        <span class="tag neutro">Agendados / Ideal</span>
+      </div>
+      <small>Toque em um serviço abaixo ou em uma barra do gráfico para ver detalhes e agendar.</small>
+
+      <div class="spx-resumo-lista">
+        {% for item in mix_simplex.plano %}
+          {% set ideal_total = item.ja_agendados + item.sugerir_mais %}
+          <button type="button" class="spx-resumo-row {{ 'tem-vaga' if item.sugerir_mais > 0 }}" data-spx-idx="{{ loop.index0 }}">
+            <span style="font-size:.84rem;font-weight:700;color:var(--txt)">{{ item.nome }}</span>
+            <span class="spx-placar">{{ item.ja_agendados }}/{{ ideal_total }}</span>
+          </button>
         {% endfor %}
       </div>
-    {% else %}
-      <div class="vazio" style="margin-top:8px">Nenhum atendimento hoje.</div>
-    {% endif %}
-  </section>
-
-  <section class="card">
-    <div class="card-hd">
-      <b>Oportunidades da semana</b>
-      {% if todas_oportunidades|length > 3 %}
-        <a href="/oportunidades" class="btn mini cinza">Ver mais ({{ todas_oportunidades|length }})</a>
-      {% endif %}
     </div>
-    {% if sugestao_hoje %}
-      <div class="oport-bloco ouro">
-        <strong style="color:#7a5a0c;font-size:.9rem">Hoje: {{ sugestao_hoje.servico }}</strong>
-        <div style="font-size:.82rem;margin-top:2px">{{ sugestao_hoje.horario }} · {{ sugestao_hoje.lucro_hora|brl }}/h</div>
+
+    <div id="spx-visao-detalhe" style="display:none">
+      <div class="card-hd">
+        <b id="spx-srv-nome" style="color:var(--rose-d)">—</b>
+        <button type="button" id="spx-btn-voltar" class="btn mini cinza">← Ver resumo geral</button>
       </div>
-    {% endif %}
-    {% if oportunidades_semana %}
-      {% for s in oportunidades_semana[:2] %}
-        <div class="oport-bloco">
-          <strong style="color:var(--rose-d);font-size:.88rem">{{ s.servico }}</strong>
-          <div style="font-size:.8rem;color:var(--muted)">{{ s.horario }}</div>
+      <div style="margin-top:4px;margin-bottom:6px">
+        <span class="tag neutro" id="spx-srv-status">Simplex</span>
+      </div>
+      <small id="spx-srv-sub" style="display:block;margin-bottom:8px">—</small>
+
+      <div class="bcg-metricas">
+        <div class="bcg-box">
+          <small>Vagas sugeridas agora</small>
+          <strong id="spx-m-sugerir" style="color:#7a5a0c">—</strong>
         </div>
-      {% endfor %}
-    {% elif not sugestao_hoje %}
-      <div class="vazio" style="margin-top:8px">Sem oportunidades no momento.</div>
-    {% endif %}
+        <div class="bcg-box">
+          <small>Lucro extra estimado</small>
+          <strong id="spx-m-lucro">—</strong>
+        </div>
+        <div class="bcg-box">
+          <small>Tempo necessário</small>
+          <strong id="spx-m-horas">—</strong>
+        </div>
+        <div class="bcg-box">
+          <small>Retorno por hora</small>
+          <strong id="spx-m-lh">—</strong>
+        </div>
+      </div>
+
+      <div style="margin-top:10px">
+        <div class="row sp">
+          <small>Preenchimento da cota semanal</small>
+          <small id="spx-m-cota-lbl">—</small>
+        </div>
+        <div class="barra-preco-custo" aria-hidden="true">
+          <div class="parte-custo" id="spx-barra-agendados" style="width:0%"></div>
+          <div class="parte-lucro" id="spx-barra-sugeridos" style="width:0%"></div>
+        </div>
+        <div class="row sp" style="margin-top:8px;align-items:center">
+          <small id="spx-leg-resumo" style="color:var(--muted);font-weight:650">—</small>
+          <a id="spx-btn-agendar" href="/agendar" class="btn mini" style="display:none">Agendar vaga</a>
+        </div>
+      </div>
+    </div>
   </section>
 </div>
 
@@ -886,6 +1049,174 @@ window.addEventListener("DOMContentLoaded", () => {
       infoHeat.textContent = "Toque em um dia para ver quantidade de atendimentos, horas e valor.";
       renderizarMesHeatmap(ymEscolhido);
     });
+  }
+
+  // Plano ótimo dinâmico do Simplex (começa na visão geral; abre detalhe ao clicar)
+  const mixSimplex = dados.mix_simplex_semana || {};
+  const planoSimplex = mixSimplex.plano || [];
+  const canvasSpx = document.getElementById("graficoSimplex");
+
+  if (canvasSpx && planoSimplex.length) {
+    const visaoGeral = document.getElementById("spx-visao-geral");
+    const visaoDetalhe = document.getElementById("spx-visao-detalhe");
+
+    const labelsSpx = planoSimplex.map((p) =>
+      p.nome.length > 22 ? p.nome.slice(0, 20) + "…" : p.nome
+    );
+    const dadosAgendados = planoSimplex.map((p) => Number(p.ja_agendados || 0));
+    const dadosSugeridos = planoSimplex.map((p) => Number(p.sugerir_mais || 0));
+
+    const rotulosBarrasSimplex = {
+      id: "rotulosBarrasSimplex",
+      afterDatasetsDraw(chart) {
+        const { ctx } = chart;
+        ctx.save();
+        ctx.font = "bold 11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#ffffff";
+
+        chart.data.datasets.forEach((dataset, datasetIndex) => {
+          const meta = chart.getDatasetMeta(datasetIndex);
+          meta.data.forEach((bar, index) => {
+            const valor = Number(dataset.data[index] || 0);
+            if (valor <= 0) return;
+            const largura = Math.abs(bar.x - bar.base);
+            if (largura < 18) return;
+            const centroX = (bar.base + bar.x) / 2;
+            const texto = datasetIndex === 1 ? `+${valor}` : String(valor);
+            ctx.fillText(texto, centroX, bar.y);
+          });
+        });
+        ctx.restore();
+      },
+    };
+
+    const chartSimplex = new Chart(canvasSpx, {
+      type: "bar",
+      plugins: [rotulosBarrasSimplex],
+      data: {
+        labels: labelsSpx,
+        datasets: [
+          {
+            label: "Já agendados",
+            data: dadosAgendados,
+            backgroundColor: "#75414a",
+            borderRadius: 5,
+          },
+          {
+            label: "Sugerir mais (Simplex)",
+            data: dadosSugeridos,
+            backgroundColor: "#c19a38",
+            borderRadius: 5,
+          },
+        ],
+      },
+      options: {
+        indexAxis: "y",
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => `${ctx.dataset.label}: ${ctx.raw} atendimento(s)`,
+            },
+          },
+        },
+        scales: {
+          x: {
+            stacked: true,
+            beginAtZero: true,
+            ticks: { precision: 0, font: { size: 10 }, color: "#71676a" },
+          },
+          y: {
+            stacked: true,
+            grid: { display: false },
+            ticks: { font: { size: 10 }, color: "#382e30" },
+          },
+        },
+        onClick: (_, elements) => {
+          if (!elements.length) return;
+          abrirDetalheSimplex(elements[0].index);
+        },
+      },
+    });
+
+    function voltarResumoSimplex() {
+      visaoDetalhe.style.display = "none";
+      visaoGeral.style.display = "block";
+      chartSimplex.setActiveElements([]);
+      chartSimplex.update();
+    }
+
+    function abrirDetalheSimplex(idx) {
+      const item = planoSimplex[idx];
+      if (!item) return;
+
+      const sugerir = Number(item.sugerir_mais || 0);
+      const agendados = Number(item.ja_agendados || 0);
+      const idealSemana = agendados + sugerir;
+      const baseBarra = Math.max(idealSemana, 1);
+
+      document.getElementById("spx-srv-nome").textContent = item.nome;
+      const badge = document.getElementById("spx-srv-status");
+      if (sugerir > 0) {
+        badge.textContent = `Abrir +${sugerir} vaga(s)`;
+        badge.style.background = "#fdf3d7";
+        badge.style.color = "#7a5a0c";
+        document.getElementById("spx-srv-sub").textContent =
+          "Recomendado pelo Simplex para maximizar o lucro nas horas livres desta semana.";
+      } else {
+        badge.textContent = agendados > 0 ? "Cota atingida" : "Não priorizado";
+        badge.style.background = "";
+        badge.style.color = "";
+        document.getElementById("spx-srv-sub").textContent =
+          agendados > 0
+            ? "Você já preencheu a quantidade ideal recomendada para este serviço."
+            : "No saldo atual de horas, outros serviços geram maior lucro por hora.";
+      }
+
+      document.getElementById("spx-m-sugerir").textContent =
+        sugerir > 0 ? `+${sugerir} atendimento(s)` : "0 (completo)";
+      document.getElementById("spx-m-lucro").textContent = fmtBRL(item.lucro_estimado);
+      document.getElementById("spx-m-horas").textContent = horasEmLinguagemNatural(item.horas_necessarias);
+      document.getElementById("spx-m-lh").textContent = `${fmtBRL(item.lucro_h)}/h`;
+
+      const pctAgend = idealSemana > 0 ? Math.min(100, Math.round((agendados / baseBarra) * 100)) : 0;
+      const pctSug = idealSemana > 0 ? Math.min(100 - pctAgend, Math.round((sugerir / baseBarra) * 100)) : 0;
+
+      document.getElementById("spx-m-cota-lbl").textContent = `${agendados} de ${idealSemana} na semana`;
+      document.getElementById("spx-barra-agendados").style.width = `${pctAgend}%`;
+      document.getElementById("spx-barra-sugeridos").style.width = `${pctSug}%`;
+      document.getElementById("spx-leg-resumo").textContent =
+        `Agendados: ${agendados} · Sugeridos: +${sugerir}`;
+
+      const btnAgendar = document.getElementById("spx-btn-agendar");
+      if (sugerir > 0) {
+        btnAgendar.href = `/agendar?servico=${encodeURIComponent(item.servico_id)}`;
+        btnAgendar.style.display = "inline-flex";
+      } else {
+        btnAgendar.style.display = "none";
+      }
+
+      visaoGeral.style.display = "none";
+      visaoDetalhe.style.display = "block";
+
+      chartSimplex.setActiveElements([
+        { datasetIndex: 0, index: idx },
+        { datasetIndex: 1, index: idx },
+      ]);
+      chartSimplex.update();
+    }
+
+    document.querySelectorAll("[data-spx-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        abrirDetalheSimplex(Number(btn.getAttribute("data-spx-idx")));
+      });
+    });
+
+    document.getElementById("spx-btn-voltar").addEventListener("click", voltarResumoSimplex);
   }
 });
 </script>
