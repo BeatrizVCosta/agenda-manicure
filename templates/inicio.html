@@ -1,79 +1,1056 @@
 {% extends "base.html" %}
 {% block c %}
-<a class="btn grande" href="/agendar">Novo agendamento</a>
-<div class="row sp">
-  <a class="btn mini cinza" href="/agenda?s={{off-1}}" aria-label="Semana anterior">
-    <svg class="ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-      <path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-  </a>
-  <b>{{ini.strftime('%d/%m')}} – {{f.strftime('%d/%m')}}</b>
-  <a class="btn mini cinza" href="/agenda?s={{off+1}}" aria-label="Próxima semana">
-    <svg class="ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-      <path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-  </a>
-</div>
 
-{% set nomes_semana = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"] %}
-{% for d,lista in dias.items() %}
-  {% set dia_descanso = (d|dia_br).split(',')[0] in (dias_folga or []) %}
-  <div class="dia {{'hoje' if d==hoje}} {{'domingo' if dia_descanso}}">
-    {{ d|dia_br }}{{' • hoje' if d==hoje}}{% if dia_descanso %} <span class="tag descanso">Folga</span>{% endif %}
-  </div>
-  {% if dia_descanso and lista %}
-    <small class="aviso-dom">Há atendimento em dia de folga. A decisão de manter é sua.</small>
-  {% endif %}
-  {% if not lista %}
-    <div class="zero">{{'Dia de folga' if dia_descanso else 'Sem atendimentos'}}</div>
-  {% endif %}
+<style>
+  .ag-topo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .ag-topo h2 { margin: 0 0 2px; }
+  .ag-topo p { margin: 0; color: var(--muted); font-size: .9rem; }
+
+  /* KPIs operacionais */
+  .ag-kpis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .ag-kpis .card { margin-bottom: 0; }
+  .ag-kpi-val {
+    margin: 4px 0 2px;
+    color: var(--rose-d);
+    font-size: 1.35rem;
+    font-weight: 800;
+    line-height: 1.15;
+  }
+
+  /* Barra de período */
+  .ag-nav-card {
+    margin-bottom: 12px;
+    border-left-color: var(--ouro);
+  }
+  .ag-nav-topo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .ag-nav-controles {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .mini-tabs { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+
+  .ag-intervalo-box {
+    display: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: var(--bg);
+    border: 1px solid #eee3e3;
+    margin-top: 10px;
+  }
+  .ag-intervalo-box.ativo { display: flex; }
+  .ag-intervalo-box input[type="date"] {
+    min-height: 34px;
+    padding: 4px 8px;
+    font-size: .82rem;
+    width: auto;
+  }
+
+  /* Legenda do Gráfico de Calor */
+  .heat-legenda {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: .72rem;
+    color: var(--muted);
+    font-weight: 650;
+  }
+  .heat-legenda-quad {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    border: 1px solid #e5d7da;
+    display: inline-block;
+  }
+
+  /* Níveis de intensidade do Mapa de Calor (idênticos ao Dashboard) */
+  .heat-n0 { background: var(--surface); border-color: #e5d7da; color: var(--txt); }
+  .heat-n1 { background: #faecef; border-color: #eed0d7; color: var(--rose-d); }
+  .heat-n2 { background: #f2cfd7; border-color: #e3aeb9; color: var(--rose-d); }
+  .heat-n3 { background: #d68597; border-color: #c26c80; color: #fff; }
+  .heat-n4 { background: #8f3b50; border-color: #742a3d; color: #fff; }
+
+  /* Calendário Semanal e Mensal (Grade padronizada em Mapa de Calor) */
+  .cal-mes-card {
+    margin-bottom: 12px;
+  }
+  .cal-semana-header {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+    text-align: center;
+    margin-bottom: 6px;
+  }
+  .cal-semana-header span {
+    font-size: .75rem;
+    font-weight: 750;
+    color: var(--muted);
+    padding: 4px 0;
+  }
+  .cal-mes-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .cal-celula-vazia {
+    min-height: 66px;
+    border-radius: 10px;
+    background: #faf6f7;
+  }
+  .cal-celula {
+    min-height: 66px;
+    padding: 6px;
+    border-radius: 10px;
+    border: 1px solid #e5d7da;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: flex-start;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .15s ease, transform .1s ease, box-shadow .15s ease;
+  }
+  .cal-celula.sem-celula {
+    min-height: 82px;
+    padding: 8px;
+  }
+  .cal-celula:hover {
+    border-color: var(--rose-d);
+    transform: translateY(-1px);
+  }
+  .cal-celula.folga.heat-n0 {
+    background: #f5f2f2;
+    color: var(--muted);
+  }
+  .cal-celula.hoje {
+    box-shadow: inset 0 0 0 2px var(--ouro);
+  }
+  .cal-celula.selecionado {
+    outline: 2.5px solid var(--rose-d);
+    outline-offset: 1px;
+    z-index: 1;
+  }
+  .cal-celula-topo {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .cal-dia-num {
+    font-size: .88rem;
+    font-weight: 800;
+    color: inherit;
+  }
+  .cal-celula.sem-celula .cal-dia-num {
+    font-size: .96rem;
+  }
+  .cal-badge-qtd {
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: .68rem;
+    font-weight: 800;
+    background: rgba(255, 255, 255, .88);
+    color: var(--rose-d);
+  }
+  .heat-n0 .cal-badge-qtd,
+  .heat-n1 .cal-badge-qtd,
+  .heat-n2 .cal-badge-qtd {
+    background: var(--rose);
+    color: #fff;
+  }
+  .cal-celula-sub {
+    font-size: .7rem;
+    color: inherit;
+    opacity: .88;
+    line-height: 1.25;
+    width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .heat-n0 .cal-celula-sub {
+    color: var(--muted);
+    opacity: 1;
+  }
+
+  /* Calendário Anual (12 mini-meses em Mapa de Calor) */
+  .cal-ano-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .cal-mini-mes {
+    padding: 10px;
+    border-radius: 12px;
+    border: 1px solid #e5d7da;
+    background: var(--surface);
+  }
+  .cal-mini-mes-hd {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .cal-mini-mes-hd a {
+    font-weight: 800;
+    font-size: .88rem;
+    color: var(--rose-d);
+    text-decoration: none;
+  }
+  .cal-mini-mes-hd a:hover { text-decoration: underline; }
+  .cal-mini-sem {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+    text-align: center;
+    margin-bottom: 3px;
+  }
+  .cal-mini-sem span {
+    font-size: .62rem;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .cal-mini-dias {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 2px;
+  }
+  .cal-mini-vazio { height: 24px; }
+  .cal-mini-dia {
+    height: 24px;
+    border-radius: 5px;
+    border: 1px solid transparent;
+    font-size: .68rem;
+    font-weight: 750;
+    cursor: pointer;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .cal-mini-dia.heat-n0 { background: var(--bg); color: var(--txt); }
+  .cal-mini-dia.hoje { box-shadow: inset 0 0 0 1.5px var(--ouro); }
+  .cal-mini-dia.selecionado {
+    border-color: var(--rose-d);
+    outline: 2px solid var(--rose-d);
+    z-index: 1;
+  }
+
+  /* Painel da Agenda do Dia Selecionado */
+  .ag-painel-dia {
+    border-left-color: var(--rose-d);
+    margin-bottom: 12px;
+    scroll-margin-top: 14px;
+  }
+
+  /* Filtros e busca */
+  .ag-filtros-barra {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .ag-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ag-chip {
+    border: 1px solid #dcc8cd;
+    background: var(--bg);
+    color: var(--txt);
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: .76rem;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .ag-chip.ativo {
+    background: var(--rose);
+    color: #fff;
+    border-color: var(--rose);
+  }
+  .ag-busca {
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 9px;
+    border: 1px solid #dcc8cd;
+    background: var(--surface);
+    font-size: .85rem;
+    width: 240px;
+    max-width: 100%;
+  }
+
+  /* Cabeçalho de cada dia (modo Intervalo) */
+  .ag-dia-secao {
+    margin-bottom: 14px;
+    scroll-margin-top: 14px;
+  }
+  .ag-dia-hd {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: 10px;
+    background: #f4ecee;
+    color: var(--rose-d);
+    font-weight: 750;
+    font-size: .92rem;
+    margin-bottom: 8px;
+  }
+  .ag-dia-hd.hoje {
+    background: var(--rosa);
+    border: 1px solid #e3bcc5;
+  }
+  .ag-dia-hd.folga {
+    background: #f5f2f2;
+    color: var(--muted);
+  }
+
+  /* Card de atendimento */
+  .ag-card {
+    padding: 12px 14px;
+    margin-bottom: 8px;
+    border-left: 4px solid var(--rose);
+  }
+  .ag-card.concluido {
+    border-left-color: var(--ouro);
+    background: linear-gradient(180deg, #fdfaf3 0%, var(--surface) 100%);
+  }
+  .ag-card.cancelado {
+    border-left-color: #c5babe;
+    opacity: .78;
+  }
+  .ag-card-topo {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .ag-hora-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border-radius: 8px;
+    background: var(--rosa);
+    color: var(--rose-d);
+    font-weight: 800;
+    font-size: .85rem;
+  }
+  .ag-card.concluido .ag-hora-badge {
+    background: #fdf3d7;
+    color: #7a5a0c;
+  }
+  .ag-cliente-linha {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+  }
+  .ag-cliente-nome {
+    font-size: 1rem;
+    font-weight: 750;
+    color: var(--txt);
+  }
+  .ag-wpp-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: .8rem;
+    font-weight: 650;
+    color: var(--rose-d);
+    text-decoration: none;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--bg);
+    border: 1px solid #e4d4d8;
+  }
+  .ag-wpp-link:hover { border-color: var(--rose); }
+  .ag-servico-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: .84rem;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  .ag-meta-pill {
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: var(--bg);
+    border: 1px solid #eee3e3;
+    color: var(--txt);
+    font-weight: 600;
+    font-size: .78rem;
+  }
+  .ag-acoes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid #f2e8ea;
+  }
+
+  @media (max-width: 820px) {
+    .cal-ano-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .ag-kpis { grid-template-columns: 1fr; }
+    .cal-ano-grid { grid-template-columns: 1fr; }
+    .cal-celula { min-height: 54px; padding: 4px; }
+    .cal-celula.sem-celula { min-height: 62px; }
+  }
+</style>
+
+{# Calcula indicadores operacionais do período #}
+{% set ns = namespace(total_geral=0, ativos=0, concluidos=0, agendados=0, cancelados=0, horas=0.0) %}
+{% for d, lista in dias.items() %}
   {% for a in lista %}
-    <div class="card">
-      <div class="row sp"><b>{{a.hora}} – {{a|fim}}</b><span class="tag {{a.status}}">{{a.status}}</span></div>
-      <div>{{a.cliente}} · <a href="https://wa.me/55{{a.contato|replace(' ','')|replace('-','')|replace('(','')|replace(')','')}}">{{a.contato}}</a></div>
-      <div>{{a.servico}}{% if a.nivel %} · Nível {{a.nivel}}{% endif %} · {{ (a.horas or 0)|h_br }} · {{a.preco|brl}}</div>
-      <div class="row" style="margin-top:8px">
-        {% for st,lb in [('concluido','Concluir'),('cancelado','Cancelar'),('agendado','Reabrir')] if st!=a.status %}
-          <form method="post" action="/status/{{a.id}}/{{st}}">
-            <button class="btn mini {{'cinza' if st!='concluido'}}">{{lb}}</button>
-          </form>
-        {% endfor %}
-        <a class="btn mini" href="/agendar?cliente={{a.cliente_id}}&servico={{a.servico_id}}">Remarcar</a>
-      </div>
-      {% if a.status == 'agendado' %}
-        {% set nv = a|niveis_horas %}
-        <details class="ref">
-          <summary>Reajustar duração</summary>
-          <form method="get" action="/agendamento/{{a.id}}/reajustar" class="reajuste-form">
-            <small>Se a duração aumentar (por exemplo, uma referência mais detalhada), o sistema tenta primeiro acomodá-la no mesmo dia, sem conflito. Se não couber, sugere outros horários pelo AHP. Você decide se aceita, ajusta ou ignora.</small>
-            <label>Nível de complexidade (opcional)</label>
-            <select name="nivel">
-              <option value="" data-h="">Manter o nível atual</option>
-              {% for n in [1, 2, 3, 4] %}
-                <option value="{{n}}" data-h="{{ nv[n] if nv[n] else '' }}" {{ 'disabled' if not nv[n] }}>
-                  Nível {{n}}{{ (' — ' ~ (nv[n]|h_br)) if nv[n] else ' (bloqueado)' }}
-                </option>
-              {% endfor %}
-            </select>
-            <label>Nova duração (horas)</label>
-            <input name="duracao" type="number" step="any" min="0.25" max="12" required value="{{ '%g'|format(a.horas or 0) }}">
-            <br><button class="btn mini">Ver opções de horário</button>
-          </form>
-        </details>
+    {% set ns.total_geral = ns.total_geral + 1 %}
+    {% if a.status == 'cancelado' %}
+      {% set ns.cancelados = ns.cancelados + 1 %}
+    {% else %}
+      {% set ns.ativos = ns.ativos + 1 %}
+      {% set ns.horas = ns.horas + (a.horas or 0) %}
+      {% if a.status == 'concluido' %}
+        {% set ns.concluidos = ns.concluidos + 1 %}
+      {% else %}
+        {% set ns.agendados = ns.agendados + 1 %}
       {% endif %}
-    </div>
+    {% endif %}
   {% endfor %}
 {% endfor %}
+{% set taxa_cancel = ((ns.cancelados / ns.total_geral) * 100) | round(1) if ns.total_geral > 0 else 0 %}
+
+<!-- Cabeçalho padronizado -->
+<div class="ag-topo">
+  <div>
+    <h2>Agenda e atendimentos</h2>
+    <p>Organize seus horários, acompanhe comparecimentos e ajuste durações.</p>
+  </div>
+  <div class="row">
+    <a href="/agendar" class="btn mini">+ Novo agendamento</a>
+  </div>
+</div>
+
+<!-- 3 KPIs Operacionais -->
+<div class="ag-kpis">
+  <div class="card">
+    <small>Atendimentos ativos</small>
+    <div class="ag-kpi-val">{{ ns.ativos }}</div>
+    <small>{{ ns.concluidos }} concluído(s) · {{ ns.agendados }} agendado(s)</small>
+  </div>
+  <div class="card">
+    <small>Carga horária ocupada</small>
+    <div class="ag-kpi-val">{{ ns.horas|h_br }}</div>
+    <small>Tempo total em atendimento no período</small>
+  </div>
+  <div class="card" style="border-left-color:{{ '#c86d82' if ns.cancelados > 0 else 'var(--ouro)' }}">
+    <small>Cancelamentos</small>
+    <div class="ag-kpi-val" style="color:{{ '#8f3b50' if ns.cancelados > 0 else '#7a5a0c' }}">{{ ns.cancelados }}</div>
+    <small>
+      {% if ns.total_geral > 0 %}
+        {{ taxa_cancel }}% dos {{ ns.total_geral }} horário(s) marcado(s)
+      {% else %}
+        Nenhum horário marcado no período
+      {% endif %}
+    </small>
+  </div>
+</div>
+
+<!-- Seletor de Período (Semana / Mês / Ano / Intervalo) + Navegação -->
+<section class="card ag-nav-card">
+  <div class="ag-nav-topo">
+    <div>
+      <b style="color:var(--rose-d);font-size:.98rem">{{ rotulo_periodo }}</b>
+      <small style="display:block;color:var(--muted)">{{ sub_periodo }}</small>
+    </div>
+
+    <div class="ag-nav-controles">
+      <div class="mini-tabs">
+        <a href="/agenda?modo=semana" class="btn mini {{ '' if modo == 'semana' else 'cinza' }}">Semana</a>
+        <a href="/agenda?modo=mes" class="btn mini {{ '' if modo == 'mes' else 'cinza' }}">Mês</a>
+        <a href="/agenda?modo=ano" class="btn mini {{ '' if modo == 'ano' else 'cinza' }}">Ano</a>
+        <button type="button" id="btn-ag-intervalo" class="btn mini {{ '' if modo == 'intervalo' else 'cinza' }}">Intervalo</button>
+      </div>
+
+      {% if modo != 'intervalo' %}
+        <div class="ag-nav-controles" style="margin-left:4px">
+          {% if off != 0 %}
+            <a class="btn mini" href="/agenda?modo={{ modo }}&s=0">Atual</a>
+          {% endif %}
+          <a class="btn mini cinza" href="/agenda?modo={{ modo }}&s={{ off - 1 }}" aria-label="Período anterior">
+            <svg class="ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </a>
+          <a class="btn mini cinza" href="/agenda?modo={{ modo }}&s={{ off + 1 }}" aria-label="Próximo período">
+            <svg class="ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </a>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Seletor personalizado -->
+  <form method="get" action="/agenda" id="box-ag-intervalo"
+        class="ag-intervalo-box {{ 'ativo' if modo == 'intervalo' else '' }}">
+    <input type="hidden" name="modo" value="intervalo">
+    <small style="font-weight:700;color:var(--muted)">De:</small>
+    <input type="date" name="ini" value="{{ ini.isoformat() }}" required>
+    <small style="font-weight:700;color:var(--muted)">Até:</small>
+    <input type="date" name="fim" value="{{ f.isoformat() }}" required>
+    <button type="submit" class="btn mini">Aplicar intervalo</button>
+  </form>
+</section>
+
+<!-- =========================================================
+     MODOS SEMANA, MÊS E ANO: CALENDÁRIO EM MAPA DE CALOR
+     ========================================================= -->
+{% if modo in ['semana', 'mes', 'ano'] %}
+
+  {% if modo == 'semana' %}
+    <section class="card cal-mes-card">
+      <div class="row sp" style="margin-bottom:8px;flex-wrap:wrap;gap:6px">
+        <b style="color:var(--rose-d);font-size:.95rem">Intensidade da semana ({{ rotulo_periodo }})</b>
+        <div class="heat-legenda" title="Intensidade de horas ocupadas no dia">
+          <span>Menos</span>
+          <span class="heat-legenda-quad heat-n0"></span>
+          <span class="heat-legenda-quad heat-n1"></span>
+          <span class="heat-legenda-quad heat-n2"></span>
+          <span class="heat-legenda-quad heat-n3"></span>
+          <span class="heat-legenda-quad heat-n4"></span>
+          <span>Mais</span>
+        </div>
+      </div>
+      <div class="cal-semana-header">
+        <span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span><span>Dom</span>
+      </div>
+      <div class="cal-mes-grid" id="cal-sem-grid"></div>
+    </section>
+  {% elif modo == 'mes' %}
+    <section class="card cal-mes-card">
+      <div class="row sp" style="margin-bottom:8px;flex-wrap:wrap;gap:6px">
+        <b style="color:var(--rose-d);font-size:.95rem">Intensidade de {{ rotulo_periodo }}</b>
+        <div class="heat-legenda" title="Intensidade de horas ocupadas no dia">
+          <span>Livre</span>
+          <span class="heat-legenda-quad heat-n0"></span>
+          <span class="heat-legenda-quad heat-n1"></span>
+          <span class="heat-legenda-quad heat-n2"></span>
+          <span class="heat-legenda-quad heat-n3"></span>
+          <span class="heat-legenda-quad heat-n4"></span>
+          <span>Cheio</span>
+        </div>
+      </div>
+      <div class="cal-semana-header">
+        <span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span><span>Dom</span>
+      </div>
+      <div class="cal-mes-grid" id="cal-mes-grid"></div>
+    </section>
+  {% else %}
+    <div class="card" style="margin-bottom:10px;padding:10px 14px">
+      <div class="row sp" style="flex-wrap:wrap;gap:6px">
+        <b style="color:var(--rose-d);font-size:.92rem">Mapa de calor anual ({{ rotulo_periodo }})</b>
+        <div class="heat-legenda" title="Intensidade de horas ocupadas no dia">
+          <span>Livre</span>
+          <span class="heat-legenda-quad heat-n0"></span>
+          <span class="heat-legenda-quad heat-n1"></span>
+          <span class="heat-legenda-quad heat-n2"></span>
+          <span class="heat-legenda-quad heat-n3"></span>
+          <span class="heat-legenda-quad heat-n4"></span>
+          <span>Cheio</span>
+        </div>
+      </div>
+    </div>
+    <div class="cal-ano-grid" id="cal-ano-grid"></div>
+  {% endif %}
+
+  <!-- Painel da Agenda do Dia Selecionado (Unificado para Semana, Mês e Ano) -->
+  <section class="card ag-painel-dia" id="painel-dia-selecionado">
+    <div class="row sp" style="margin-bottom:10px;flex-wrap:wrap;gap:8px">
+      <div>
+        <b id="painel-dia-titulo" style="color:var(--rose-d);font-size:1.02rem">Agenda do dia</b>
+        <small id="painel-dia-sub" style="display:block;color:var(--muted)">Selecione um dia no calendário acima</small>
+      </div>
+    </div>
+    <div id="painel-dia-lista"></div>
+  </section>
+
+{% else %}
+
+<!-- =========================================================
+     MODO INTERVALO PERSONALIZADO: LISTA FILTRÁVEL
+     ========================================================= -->
+<div class="ag-filtros-barra">
+  <div class="ag-chips" id="ag-filtros-status">
+    <button type="button" class="ag-chip ativo" data-status-filtro="todos">Todos ({{ ns.total_geral }})</button>
+    <button type="button" class="ag-chip" data-status-filtro="agendado">Agendados ({{ ns.agendados }})</button>
+    <button type="button" class="ag-chip" data-status-filtro="concluido">Concluídos ({{ ns.concluidos }})</button>
+    <button type="button" class="ag-chip" data-status-filtro="cancelado">Cancelados ({{ ns.cancelados }})</button>
+  </div>
+  <input type="search" id="ag-busca" class="ag-busca" placeholder="Buscar cliente ou procedimento...">
+</div>
+
+{% if not dias %}
+  <div class="zero">Nenhum atendimento registrado neste período.</div>
+{% endif %}
+
+{% for d, lista in dias.items() %}
+  {% set rotulo_completo = d|dia_br %}
+  {% set dia_descanso = rotulo_completo.split(',')[0] in (dias_folga or []) %}
+  {% set qtd_ativos_dia = lista | rejectattr('status', 'equalto', 'cancelado') | list | length %}
+
+  <div class="ag-dia-secao" id="dia-{{ d }}" data-dia-bloco>
+    <div class="ag-dia-hd {{ 'hoje' if d == hoje }} {{ 'folga' if dia_descanso }}">
+      <div>
+        {{ rotulo_completo }}/{{ d[:4] }}{% if d == hoje %} · <span>Hoje</span>{% endif %}
+        {% if dia_descanso %}<span class="tag descanso" style="margin-left:6px">Folga</span>{% endif %}
+      </div>
+      <small style="font-weight:650">
+        {% if qtd_ativos_dia > 0 %}{{ qtd_ativos_dia }} atendimento(s){% else %}Livre{% endif %}
+      </small>
+    </div>
+
+    {% for a in lista %}
+      <div class="card ag-card {{ a.status }}"
+           data-ag-item
+           data-status="{{ a.status }}"
+           data-busca="{{ (a.cliente ~ ' ' ~ a.servico ~ ' ' ~ (a.contato or ''))|lower }}">
+        <div class="ag-card-topo">
+          <span class="ag-hora-badge">{{ a.hora }} – {{ a|fim }}</span>
+          <span class="tag {{ a.status }}">{{ a.status }}</span>
+        </div>
+        <div class="ag-cliente-linha">
+          <span class="ag-cliente-nome">{{ a.cliente }}</span>
+          {% if a.contato %}
+            <a class="ag-wpp-link" target="_blank" rel="noopener"
+               href="https://wa.me/55{{ a.contato|replace(' ','')|replace('-','')|replace('(','')|replace(')','') }}">
+              WhatsApp · {{ a.contato }}
+            </a>
+          {% endif %}
+        </div>
+        <div class="ag-servico-info">
+          <span class="ag-meta-pill">{{ a.servico }}{% if a.nivel %} · Nível {{ a.nivel }}{% endif %}</span>
+          <span class="ag-meta-pill">{{ (a.horas or 0)|h_br }}</span>
+        </div>
+        {% if a.obs %}
+          <small style="display:block;color:var(--muted);margin-bottom:8px">Obs.: {{ a.obs }}</small>
+        {% endif %}
+        <div class="ag-acoes">
+          {% for st, lb in [('concluido','Concluir'),('cancelado','Cancelar'),('agendado','Reabrir')] if st != a.status %}
+            <form method="post" action="/status/{{ a.id }}/{{ st }}">
+              <button class="btn mini {{ 'cinza' if st != 'concluido' }}">{{ lb }}</button>
+            </form>
+          {% endfor %}
+          <a class="btn mini cinza" href="/agendar?cliente={{ a.cliente_id }}&servico={{ a.servico_id }}">Remarcar</a>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+{% endfor %}
+
+<div class="zero" id="ag-vazio-filtro" style="display:none">
+  Nenhum atendimento encontrado com esse filtro.
+</div>
+
+{% endif %}
 
 <script>
-document.querySelectorAll('.reajuste-form').forEach(form => {
-    const nivel = form.querySelector('select[name="nivel"]');
-    const duracao = form.querySelector('input[name="duracao"]');
+document.addEventListener("DOMContentLoaded", () => {
+  const MODO = {{ modo|tojson }};
+  const HOJE = {{ hoje|tojson }};
+  const INI_ISO = {{ ini.isoformat()|tojson }};
+  const DIAS_FOLGA = {{ (dias_folga or [])|tojson }};
+  const AGENDAMENTOS = {{ agendamentos_json|safe }};
+  const CALOR_DIAS = {{ (calor_dias_json if calor_dias_json is defined else '{}')|safe }};
+  const NOMES_MES = {{ nomes_mes_json|safe }};
+  const DIAS_SEMANA_PT = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
+  let diaSelecionado = {{ dia_foco|tojson }};
 
-    nivel.addEventListener('change', () => {
-        const horas = nivel.selectedOptions[0].dataset.h;
-        if (horas) duracao.value = horas;
+  // 1. Toggle do seletor de intervalo
+  const btnAgIntervalo = document.getElementById("btn-ag-intervalo");
+  const boxAgIntervalo = document.getElementById("box-ag-intervalo");
+  if (btnAgIntervalo && boxAgIntervalo) {
+    btnAgIntervalo.addEventListener("click", () => {
+      const aberto = boxAgIntervalo.classList.toggle("ativo");
+      btnAgIntervalo.classList.toggle("cinza", !aberto);
     });
+  }
+
+  // 2. Renderização dos Calendários em Mapa de Calor (Semana, Mês e Ano) + Agenda do Dia Clicado
+  if (MODO === "semana" || MODO === "mes" || MODO === "ano") {
+    const porDia = {};
+    const horasPorDia = {};
+    AGENDAMENTOS.forEach((ag) => {
+      if (!porDia[ag.data]) porDia[ag.data] = [];
+      porDia[ag.data].push(ag);
+      if (ag.status !== "cancelado") {
+        horasPorDia[ag.data] = (horasPorDia[ag.data] || 0) + Number(ag.horas || 0);
+      }
+    });
+
+    const maxHorasPeriodo = Math.max(...Object.values(horasPorDia), 1.0);
+
+    function fmtHoras(h) {
+      const totalMin = Math.round(Number(h || 0) * 60);
+      const hh = Math.floor(totalMin / 60);
+      const mm = totalMin % 60;
+      return `${hh}:${String(mm).padStart(2, "0")}`;
+    }
+
+    function infoCalorDia(iso, qtdAtivos) {
+      if (CALOR_DIAS && CALOR_DIAS[iso]) {
+        return CALOR_DIAS[iso];
+      }
+      const hrs = horasPorDia[iso] || 0;
+      let nivel = 0;
+      if (hrs > 0 || qtdAtivos > 0) {
+        const razao = hrs / maxHorasPeriodo;
+        if (razao >= 0.75) nivel = 4;
+        else if (razao >= 0.50) nivel = 3;
+        else if (razao >= 0.25) nivel = 2;
+        else nivel = 1;
+      }
+      return {
+        nivel,
+        horas: hrs,
+        horas_fmt: fmtHoras(hrs),
+        atendimentos: qtdAtivos,
+      };
+    }
+
+    function diaSemanaSeg0(dateObj) {
+      return (dateObj.getDay() + 6) % 7;
+    }
+
+    function isoLocal(ano, mes1a12, dia) {
+      return `${ano}-${String(mes1a12).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
+    }
+
+    function escapeHtml(txt) {
+      return String(txt || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function criarCelulaCalendario(ano, mes, d, extraClasse = "") {
+      const iso = isoLocal(ano, mes, d);
+      const dt = new Date(ano, mes - 1, d);
+      const nomeSem = DIAS_SEMANA_PT[diaSemanaSeg0(dt)];
+      const ehFolga = DIAS_FOLGA.includes(nomeSem);
+      const ativosDia = (porDia[iso] || []).filter((a) => a.status !== "cancelado");
+      const calor = infoCalorDia(iso, ativosDia.length);
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.setAttribute("data-cal-iso", iso);
+      btn.className = `cal-celula heat-n${calor.nivel} ${extraClasse}${ehFolga ? " folga" : ""}${iso === HOJE ? " hoje" : ""}${iso === diaSelecionado ? " selecionado" : ""}`;
+      btn.title = `${String(d).padStart(2, "0")}/${String(mes).padStart(2, "0")}: ${ativosDia.length} atendimento(s) · ${calor.horas_fmt} ocupadas`;
+
+      const badgeHtml = ativosDia.length
+        ? `<span class="cal-badge-qtd">${ativosDia.length}</span>`
+        : "";
+      const diaFmt = MODO === "semana"
+        ? `${String(d).padStart(2, "0")}/${String(mes).padStart(2, "0")}`
+        : String(d);
+      const subTexto = ativosDia.length
+        ? `${calor.horas_fmt} · ${ativosDia[0].cliente.split(" ")[0]}`
+        : (ehFolga ? "Folga" : "Livre");
+
+      btn.innerHTML = `
+        <div class="cal-celula-topo">
+          <span class="cal-dia-num">${diaFmt}</span>
+          ${badgeHtml}
+        </div>
+        <span class="cal-celula-sub">${escapeHtml(subTexto)}</span>
+      `;
+      btn.addEventListener("click", () => abrirAgendaDoDia(iso, true));
+      return btn;
+    }
+
+    function abrirAgendaDoDia(iso, rolar = false) {
+      diaSelecionado = iso;
+
+      document.querySelectorAll("[data-cal-iso]").forEach((el) => {
+        el.classList.toggle("selecionado", el.getAttribute("data-cal-iso") === iso);
+      });
+
+      const [anoS, mesS, diaS] = iso.split("-").map(Number);
+      const dt = new Date(anoS, mesS - 1, diaS);
+      const nomeDiaSem = DIAS_SEMANA_PT[diaSemanaSeg0(dt)];
+      const ehFolga = DIAS_FOLGA.includes(nomeDiaSem);
+      const lista = porDia[iso] || [];
+      const ativos = lista.filter((a) => a.status !== "cancelado");
+      const calor = infoCalorDia(iso, ativos.length);
+
+      const tituloEl = document.getElementById("painel-dia-titulo");
+      const subEl = document.getElementById("painel-dia-sub");
+      const listaEl = document.getElementById("painel-dia-lista");
+      const btnAgendar = document.getElementById("painel-dia-btn-agendar");
+
+      if (tituloEl) {
+        tituloEl.textContent = `${nomeDiaSem}, ${String(diaS).padStart(2, "0")}/${String(mesS).padStart(2, "0")}/${anoS}${iso === HOJE ? " · Hoje" : ""}`;
+      }
+      if (subEl) {
+        subEl.textContent = ativos.length
+          ? `${ativos.length} atendimento(s) ativo(s) · ${calor.horas_fmt} ocupadas`
+          : (ehFolga ? "Dia de folga" : "Nenhum atendimento ativo neste dia");
+      }
+      if (btnAgendar) {
+        btnAgendar.href = `/agendar?de=${encodeURIComponent(iso)}&ate=${encodeURIComponent(iso)}&manual=1`;
+      }
+
+      if (!listaEl) return;
+      if (!lista.length) {
+        listaEl.innerHTML = `<div class="zero">${ehFolga ? "Dia de folga — sem atendimentos." : "Sem atendimentos marcados para este dia."}</div>`;
+      } else {
+        const avisoFolgaHtml = ehFolga
+          ? `<small class="aviso-dom" style="display:block;margin-bottom:8px">Há atendimento em dia de folga. A decisão de manter é sua.</small>`
+          : "";
+
+        listaEl.innerHTML = avisoFolgaHtml + lista.map((a) => {
+          const telLimpo = a.contato.replace(/\D/g, "");
+          const wppHtml = telLimpo
+            ? `<a class="ag-wpp-link" target="_blank" rel="noopener" href="https://wa.me/55${telLimpo}">WhatsApp · ${escapeHtml(a.contato)}</a>`
+            : "";
+          const nivelTxt = a.nivel ? ` · Nível ${a.nivel}` : "";
+          const obsHtml = a.obs ? `<small style="display:block;color:var(--muted);margin-bottom:8px">Obs.: ${escapeHtml(a.obs)}</small>` : "";
+
+          const botoesStatus = [
+            ["concluido", "Concluir"],
+            ["cancelado", "Cancelar"],
+            ["agendado", "Reabrir"],
+          ]
+            .filter(([st]) => st !== a.status)
+            .map(([st, lb]) => `
+              <form method="post" action="/status/${a.id}/${st}">
+                <button class="btn mini ${st !== "concluido" ? "cinza" : ""}">${lb}</button>
+              </form>
+            `)
+            .join("");
+
+          const reajusteHtml = a.status === "agendado"
+            ? `
+              <details class="ref" style="margin-top:8px">
+                <summary style="font-size:.82rem;color:var(--rose-d);font-weight:650">Reajustar duração</summary>
+                <form method="get" action="/agendamento/${a.id}/reajustar" style="margin-top:6px">
+                  <small style="display:block;margin-bottom:6px">
+                    Se a duração aumentar, o sistema tenta acomodar no mesmo dia sem conflito ou sugere outros horários pelo AHP.
+                  </small>
+                  <label>Nova duração (horas)</label>
+                  <input name="duracao" type="number" step="any" min="0.25" max="12" required value="${a.horas || 1}">
+                  <div style="margin-top:8px">
+                    <button class="btn mini">Ver opções de horário</button>
+                  </div>
+                </form>
+              </details>
+            `
+            : "";
+
+          return `
+            <div class="card ag-card ${escapeHtml(a.status)}">
+              <div class="ag-card-topo">
+                <span class="ag-hora-badge">${escapeHtml(a.hora)} – ${escapeHtml(a.fim)}</span>
+                <span class="tag ${escapeHtml(a.status)}">${escapeHtml(a.status)}</span>
+              </div>
+              <div class="ag-cliente-linha">
+                <span class="ag-cliente-nome">${escapeHtml(a.cliente)}</span>
+                ${wppHtml}
+              </div>
+              <div class="ag-servico-info">
+                <span class="ag-meta-pill">${escapeHtml(a.servico)}${nivelTxt}</span>
+                <span class="ag-meta-pill">${escapeHtml(a.horas_fmt)}</span>
+              </div>
+              ${obsHtml}
+              <div class="ag-acoes">
+                ${botoesStatus}
+                <a class="btn mini cinza" href="/agendar?cliente=${a.cliente_id}&servico=${a.servico_id}">Remarcar</a>
+              </div>
+              ${reajusteHtml}
+            </div>
+          `;
+        }).join("");
+      }
+
+      if (rolar) {
+        const painel = document.getElementById("painel-dia-selecionado");
+        if (painel) painel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
+
+    // Grade de 7 dias (modo Semana)
+    if (MODO === "semana") {
+      const gridSem = document.getElementById("cal-sem-grid");
+      const [anoI, mesI, diaI] = INI_ISO.split("-").map(Number);
+      for (let i = 0; i < 7; i++) {
+        const dt = new Date(anoI, mesI - 1, diaI + i);
+        gridSem.appendChild(
+          criarCelulaCalendario(dt.getFullYear(), dt.getMonth() + 1, dt.getDate(), "sem-celula")
+        );
+      }
+    }
+
+    // Grade mensal completa (modo Mês)
+    if (MODO === "mes") {
+      const gridMes = document.getElementById("cal-mes-grid");
+      const [ano, mes] = INI_ISO.split("-").map(Number);
+      const primeiroDia = new Date(ano, mes - 1, 1);
+      const ultimoDiaNum = new Date(ano, mes, 0).getDate();
+      const offsetInicio = diaSemanaSeg0(primeiroDia);
+
+      for (let i = 0; i < offsetInicio; i++) {
+        const vazia = document.createElement("div");
+        vazia.className = "cal-celula-vazia";
+        gridMes.appendChild(vazia);
+      }
+
+      for (let d = 1; d <= ultimoDiaNum; d++) {
+        gridMes.appendChild(criarCelulaCalendario(ano, mes, d));
+      }
+    }
+
+    // Grade anual dos 12 meses (modo Ano)
+    if (MODO === "ano") {
+      const gridAno = document.getElementById("cal-ano-grid");
+      const anoAtualView = Number(INI_ISO.split("-")[0]);
+      const hojeDt = new Date(HOJE + "T00:00:00");
+
+      for (let m = 1; m <= 12; m++) {
+        const cardMes = document.createElement("div");
+        cardMes.className = "cal-mini-mes";
+
+        const diffMeses = (anoAtualView - hojeDt.getFullYear()) * 12 + (m - (hojeDt.getMonth() + 1));
+        const primeiroDia = new Date(anoAtualView, m - 1, 1);
+        const ultimoDiaNum = new Date(anoAtualView, m, 0).getDate();
+        const offsetInicio = diaSemanaSeg0(primeiroDia);
+
+        let totalMesAtivos = 0;
+        let diasHtml = "";
+
+        for (let i = 0; i < offsetInicio; i++) {
+          diasHtml += `<div class="cal-mini-vazio"></div>`;
+        }
+
+        for (let d = 1; d <= ultimoDiaNum; d++) {
+          const iso = isoLocal(anoAtualView, m, d);
+          const ativosDia = (porDia[iso] || []).filter((a) => a.status !== "cancelado");
+          const calor = infoCalorDia(iso, ativosDia.length);
+          totalMesAtivos += ativosDia.length;
+
+          let cls = `cal-mini-dia heat-n${calor.nivel}`;
+          if (iso === HOJE) cls += " hoje";
+          if (iso === diaSelecionado) cls += " selecionado";
+
+          diasHtml += `<button type="button" class="${cls}" data-cal-iso="${iso}" title="${d}/${m}: ${ativosDia.length} atendimento(s) · ${calor.horas_fmt}">${d}</button>`;
+        }
+
+        cardMes.innerHTML = `
+          <div class="cal-mini-mes-hd">
+            <a href="/agenda?modo=mes&s=${diffMeses}">${NOMES_MES[String(m)]}</a>
+            <small style="color:var(--muted);font-weight:700">${totalMesAtivos} atend.</small>
+          </div>
+          <div class="cal-mini-sem">
+            <span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span><span>D</span>
+          </div>
+          <div class="cal-mini-dias">${diasHtml}</div>
+        `;
+        gridAno.appendChild(cardMes);
+      }
+
+      gridAno.querySelectorAll("[data-cal-iso]").forEach((btn) => {
+        btn.addEventListener("click", () => abrirAgendaDoDia(btn.getAttribute("data-cal-iso"), true));
+      });
+    }
+
+    abrirAgendaDoDia(diaSelecionado, false);
+  }
+
+  // 3. Filtros no modo Intervalo
+  let statusAtivo = "todos";
+  const inputBusca = document.getElementById("ag-busca");
+  const blocosDia = Array.from(document.querySelectorAll("[data-dia-bloco]"));
+  const avisoVazio = document.getElementById("ag-vazio-filtro");
+
+  function aplicarFiltrosAgenda() {
+    if (!blocosDia.length) return;
+    const termo = (inputBusca ? inputBusca.value : "").trim().toLowerCase();
+    const filtrando = statusAtivo !== "todos" || termo !== "";
+    let totalVisiveis = 0;
+
+    blocosDia.forEach((bloco) => {
+      const cards = Array.from(bloco.querySelectorAll("[data-ag-item]"));
+      let visiveisNoDia = 0;
+
+      cards.forEach((card) => {
+        const st = card.getAttribute("data-status");
+        const txt = card.getAttribute("data-busca") || "";
+        const bateSt = statusAtivo === "todos" || st === statusAtivo;
+        const bateTxt = !termo || txt.includes(termo);
+        const mostrar = bateSt && bateTxt;
+        card.style.display = mostrar ? "" : "none";
+        if (mostrar) {
+          visiveisNoDia++;
+          totalVisiveis++;
+        }
+      });
+
+      bloco.style.display = !filtrando || visiveisNoDia > 0 ? "" : "none";
+    });
+
+    if (avisoVazio) {
+      avisoVazio.style.display = filtrando && totalVisiveis === 0 ? "block" : "none";
+    }
+  }
+
+  document.querySelectorAll("[data-status-filtro]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      statusAtivo = btn.getAttribute("data-status-filtro");
+      document.querySelectorAll("[data-status-filtro]").forEach((b) => {
+        b.classList.toggle("ativo", b === btn);
+      });
+      aplicarFiltrosAgenda();
+    });
+  });
+
+  if (inputBusca) {
+    inputBusca.addEventListener("input", aplicarFiltrosAgenda);
+  }
 });
 </script>
+
 {% endblock %}

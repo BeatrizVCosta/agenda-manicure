@@ -804,12 +804,61 @@ def dashboard():
         mix_simplex=mix_restante,
         dash_dados_json=json.dumps(dash_dados, ensure_ascii=False),
     )
-# ---------- AGENDA ----------
 @app.route("/agenda")
 def inicio():
-    off = int(request.args.get("s", 0))
-    ini = date.today() - timedelta(days=date.today().weekday()) + timedelta(weeks=off)
-    f = ini + timedelta(days=6)
+    garantir_banco_inicializado()
+    modo = request.args.get("modo", "semana")  # semana | mes | ano | intervalo
+    off = request.args.get("s", type=int) or 0
+    hoje = date.today()
+    hoje_iso = hoje.isoformat()
+
+    if modo == "mes":
+        total_meses = (hoje.year * 12 + (hoje.month - 1)) + off
+        ano_alvo, mes_zero = divmod(total_meses, 12)
+        ini = date(ano_alvo, mes_zero + 1, 1)
+        f = (ini.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+        rotulo_periodo = f"{NOMES_MES.get(ini.month, '')} de {ini.year}"
+        if off == 0:
+            sub_periodo = "Mês atual"
+        elif off == 1:
+            sub_periodo = "Próximo mês"
+        elif off == -1:
+            sub_periodo = "Mês passado"
+        else:
+            sub_periodo = f"{abs(off)} meses {'à frente' if off > 0 else 'atrás'}"
+    elif modo == "ano":
+        ano_alvo = hoje.year + off
+        ini = date(ano_alvo, 1, 1)
+        f = date(ano_alvo, 12, 31)
+        rotulo_periodo = f"Ano {ano_alvo}"
+        sub_periodo = "Ano atual" if off == 0 else ("Próximo ano" if off == 1 else ("Ano passado" if off == -1 else f"Ano {ano_alvo}"))
+    elif modo == "intervalo":
+        try:
+            ini = date.fromisoformat((request.args.get("ini") or "").strip())
+            f = date.fromisoformat((request.args.get("fim") or "").strip())
+            if f < ini:
+                ini, f = f, ini
+        except ValueError:
+            ini = hoje - timedelta(days=hoje.weekday())
+            f = ini + timedelta(days=6)
+        if (f - ini).days > 366:
+            f = ini + timedelta(days=366)
+        rotulo_periodo = f"{ini:%d/%m/%Y} a {f:%d/%m/%Y}"
+        sub_periodo = f"{(f - ini).days + 1} dia(s) selecionado(s)"
+    else:
+        modo = "semana"
+        ini = hoje - timedelta(days=hoje.weekday()) + timedelta(weeks=off)
+        f = ini + timedelta(days=6)
+        rotulo_periodo = f"{ini:%d/%m} – {f:%d/%m}"
+        if off == 0:
+            sub_periodo = "Semana atual"
+        elif off == 1:
+            sub_periodo = "Próxima semana"
+        elif off == -1:
+            sub_periodo = "Semana passada"
+        else:
+            sub_periodo = f"{abs(off)} semanas {'à frente' if off > 0 else 'atrás'}"
+
     rows = db().execute(
         """SELECT a.*, c.nome AS cliente, c.contato, s.nome AS servico,
         s.horas_n1, s.horas_n2, s.horas_n3, s.horas_n4 FROM agendamentos a
@@ -817,22 +866,102 @@ def inicio():
         WHERE a.data BETWEEN ? AND ? ORDER BY a.data, a.hora""",
         (ini.isoformat(), f.isoformat()),
     ).fetchall()
+
     dias = {}
-    for i in range(7):
-        dias[(ini + timedelta(days=i)).isoformat()] = []
+    if modo == "semana":
+        for i in range(7):
+            dias[(ini + timedelta(days=i)).isoformat()] = []
+    else:
+        if ini <= hoje <= f:
+            dias[hoje_iso] = []
+        for r in rows:
+            dias.setdefault(r["data"], [])
+
+    agendamentos_lista = []
+    horas_por_dia_ativos = defaultdict(float)
+    qtd_por_dia_ativos = defaultdict(int)
+
     for r in rows:
-        dias[r["data"]].append(r)
+        dias.setdefault(r["data"], []).append(r)
+        st = r["status"] or "agendado"
+        hrs_r = float(r["horas"] or 0)
+        if st != "cancelado":
+            horas_por_dia_ativos[r["data"]] += hrs_r
+            qtd_por_dia_ativos[r["data"]] += 1
+
+        agendamentos_lista.append({
+            "id": r["id"],
+            "data": r["data"],
+            "hora": r["hora"],
+            "fim": fim(r),
+            "cliente": r["cliente"],
+            "cliente_id": r["cliente_id"],
+            "contato": r["contato"] or "",
+            "servico": r["servico"],
+            "servico_id": r["servico_id"],
+            "nivel": r["nivel"],
+            "horas": hrs_r,
+            "horas_fmt": formatar_duracao_hmm(hrs_r),
+            "status": st,
+            "obs": r["obs"] or "",
+        })
+
+    # Calcula o nível de calor (0 a 4) para cada dia do período, igual ao gráfico de calor do dashboard
+    max_h_periodo = max(list(horas_por_dia_ativos.values()) + [1.0])
+    calor_dias = {}
+    qtd_dias_periodo = (f - ini).days + 1
+    for off_d in range(qtd_dias_periodo):
+        dt_d = ini + timedelta(days=off_d)
+        iso_d = dt_d.isoformat()
+        hrs_d = round(horas_por_dia_ativos.get(iso_d, 0.0), 2)
+        qtd_d = qtd_por_dia_ativos.get(iso_d, 0)
+        if hrs_d <= 0 and qtd_d == 0:
+            nivel = 0
+        else:
+            razao = hrs_d / max_h_periodo
+            if razao >= 0.75:
+                nivel = 4
+            elif razao >= 0.50:
+                nivel = 3
+            elif razao >= 0.25:
+                nivel = 2
+            else:
+                nivel = 1
+        calor_dias[iso_d] = {
+            "nivel": nivel,
+            "horas": hrs_d,
+            "horas_fmt": formatar_duracao_hmm(hrs_d),
+            "atendimentos": qtd_d,
+        }
+
+    dias = dict(sorted(dias.items()))
     cfg = ler_config()
+
+    dia_foco = request.args.get("dia") or ""
+    if not (ini.isoformat() <= dia_foco <= f.isoformat()):
+        if ini <= hoje <= f:
+            dia_foco = hoje_iso
+        elif agendamentos_lista:
+            dia_foco = agendamentos_lista[0]["data"]
+        else:
+            dia_foco = ini.isoformat()
+
     return render_template(
         "inicio.html",
         dias=dias,
         ini=ini,
         f=f,
         off=off,
-        hoje=date.today().isoformat(),
+        modo=modo,
+        rotulo_periodo=rotulo_periodo,
+        sub_periodo=sub_periodo,
+        hoje=hoje_iso,
+        dia_foco=dia_foco,
         dias_folga=cfg["dias_folga"],
+        agendamentos_json=json.dumps(agendamentos_lista, ensure_ascii=False),
+        calor_dias_json=json.dumps(calor_dias, ensure_ascii=False),
+        nomes_mes_json=json.dumps(NOMES_MES, ensure_ascii=False),
     )
-
 
 @app.post("/status/<int:i>/<st>")
 def status(i, st):
@@ -1720,7 +1849,7 @@ def ler_pedido_agendamento(d, dados, chave_servico):
     return pedido, None
 
 
-def parametros_busca(pedido, flex=None):
+def parametros_busca(pedido, flex=None, modo_manual_direto=False, data_manual_pref=None):
     params = dict(
         servico=pedido["servico"]["id"] if pedido["servico"] else None,
         nivel=pedido["nivel"],
