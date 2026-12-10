@@ -6,7 +6,7 @@ import json
 import time
 from collections import defaultdict
 from datetime import date, datetime, timedelta
-from flask import Flask, g, render_template, request, redirect, url_for, flash
+from flask import Flask, g, render_template, request, redirect, url_for, flash, jsonify
 
 
 app = Flask(__name__)
@@ -365,6 +365,120 @@ DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
 DIAS_CONFIG = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
 DIAS_CLIENTE = list(enumerate(DIAS))
 
+@app.route("/api/fluxo-financeiro")
+def api_fluxo_financeiro():
+    garantir_banco_inicializado()
+    modo = request.args.get("modo", "mes")  # semana | mes | ano | intervalo
+    hoje = date.today()
+
+    if modo == "semana":
+        inicio = hoje - timedelta(days=hoje.weekday())
+        fim_ = inicio + timedelta(days=6)
+    elif modo == "ano":
+        inicio = date(hoje.year, 1, 1)
+        fim_ = date(hoje.year, 12, 31)
+    elif modo == "intervalo":
+        try:
+            inicio = date.fromisoformat((request.args.get("inicio") or "").strip())
+            fim_ = date.fromisoformat((request.args.get("fim") or "").strip())
+            if fim_ < inicio:
+                inicio, fim_ = fim_, inicio
+        except ValueError:
+            inicio = hoje.replace(day=1)
+            fim_ = hoje
+    else:  # "mes"
+        inicio = hoje.replace(day=1)
+        prox_mes = (inicio.replace(day=28) + timedelta(days=4)).replace(day=1)
+        fim_ = prox_mes - timedelta(days=1)
+
+    agrupar_por_mes = (fim_ - inicio).days > 62
+
+    entradas_grp = defaultdict(float)
+    qtd_atend_grp = defaultdict(int)
+    despesas_grp = defaultdict(float)
+
+    d = db()
+
+    # 1. Entradas (apenas o valor recebido nos atendimentos concluídos)
+    atendimentos = d.execute(
+        """
+        SELECT data, COALESCE(preco, 0) AS entrada
+        FROM agendamentos
+        WHERE status = 'concluido' AND data BETWEEN ? AND ?
+        """,
+        (inicio.isoformat(), fim_.isoformat()),
+    ).fetchall()
+
+    for row in atendimentos:
+        dt_str = str(row["data"] or "")
+        chave = dt_str[:7] if agrupar_por_mes else dt_str[:10]
+        entradas_grp[chave] += float(row["entrada"] or 0)
+        qtd_atend_grp[chave] += 1
+
+    # 2. Despesas (apenas os gastos reais lançados na tabela 'despesas')
+    gastos = d.execute(
+        """
+        SELECT data, COALESCE(valor, 0) AS valor
+        FROM despesas
+        WHERE data BETWEEN ? AND ?
+        """,
+        (inicio.isoformat(), fim_.isoformat()),
+    ).fetchall()
+
+    for row in gastos:
+        dt_str = str(row["data"] or "")
+        chave = dt_str[:7] if agrupar_por_mes else dt_str[:10]
+        despesas_grp[chave] += float(row["valor"] or 0)
+
+    # 3. Monta a linha do tempo contínua
+    labels, s_entradas, s_despesas, s_lucro, s_qtd = [], [], [], [], []
+    meses_pt = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
+
+    if agrupar_por_mes:
+        cur = inicio.replace(day=1)
+        while cur <= fim_:
+            chave = cur.strftime("%Y-%m")
+            ent = round(entradas_grp[chave], 2)
+            desp = round(despesas_grp[chave], 2)
+            luc = round(ent - desp, 2)
+
+            labels.append(f"{meses_pt[cur.month - 1]}/{str(cur.year)[2:]}")
+            s_entradas.append(ent)
+            s_despesas.append(desp)
+            s_lucro.append(luc)
+            s_qtd.append(qtd_atend_grp[chave])
+
+            cur = (cur.replace(day=28) + timedelta(days=4)).replace(day=1)
+    else:
+        cur = inicio
+        while cur <= fim_:
+            chave = cur.isoformat()
+            ent = round(entradas_grp[chave], 2)
+            desp = round(despesas_grp[chave], 2)
+            luc = round(ent - desp, 2)
+
+            labels.append(cur.strftime("%d/%m"))
+            s_entradas.append(ent)
+            s_despesas.append(desp)
+            s_lucro.append(luc)
+            s_qtd.append(qtd_atend_grp[chave])
+
+            cur += timedelta(days=1)
+
+    return jsonify({
+        "rotulo_periodo": f"{inicio.strftime('%d/%m/%Y')} a {fim_.strftime('%d/%m/%Y')}",
+        "labels": labels,
+        "entradas": s_entradas,
+        "despesas": s_despesas,
+        "lucro": s_lucro,
+        "qtd_atendimentos": s_qtd,
+        "totais": {
+            "entradas": round(sum(s_entradas), 2),
+            "despesas": round(sum(s_despesas), 2),
+            "lucro": round(sum(s_lucro), 2),
+            "atendimentos": sum(s_qtd),
+        },
+    })
 
 def formatar_duracao_hmm(horas_ou_minutos, ja_em_minutos=False):
     """Formata duração no padrão H:MM (ex.: 0.75 -> '0:45', 1.5 -> '1:30', 4.0 -> '4:00', 5.0 -> '5:00')."""
@@ -2159,7 +2273,13 @@ def caixa():
 
 
 # ---------- GASTOS ----------
-CATEGORIAS = ["Estoque de produtos", "Energia", "Água", "Café e lanche", "Outros"]
+CATEGORIAS = ["Estoque de produtos",
+    "Descartáveis e higiene",
+    "Equipamentos e ferramentas",
+    "Contas fixas",  # agrupa aluguel, energia, água e internet
+    "Café e mimos",            # café, lanche e lembrancinhas de clientes
+    "Marketing e divulgação",
+    "Outros",]
 
 
 @app.route("/gastos", methods=["GET", "POST"])

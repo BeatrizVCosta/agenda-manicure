@@ -1,59 +1,764 @@
 {% extends "base.html" %}
 {% block c %}
-<div class="row sp" style="align-items:center">
-  <h2 style="margin:0">Gastos e lançamentos</h2>
-  <a href="/" class="btn mini cinza">Ver resumo na tela inicial</a>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
+
+<style>
+  .fin-topo {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .fin-topo h2 { margin: 0 0 2px; }
+  .fin-topo p { margin: 0; color: var(--muted); font-size: .9rem; }
+
+  .fin-kpis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .fin-kpis .card { margin-bottom: 0; }
+  .fin-kpi-val {
+    margin: 4px 0 2px;
+    color: var(--rose-d);
+    font-size: 1.4rem;
+    font-weight: 800;
+    line-height: 1.15;
+  }
+  .fin-barra-prop {
+    height: 7px;
+    border-radius: 999px;
+    background: #eadfe1;
+    overflow: hidden;
+    display: flex;
+    margin-top: 6px;
+  }
+  .fin-barra-prop .p-est { background: var(--rose-d); height: 100%; }
+  .fin-barra-prop .p-div { background: var(--ouro); height: 100%; }
+
+  .fin-layout {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 12px;
+    align-items: start;
+    margin-bottom: 12px;
+  }
+  .fin-layout > .card { margin-bottom: 0; }
+
+  .card-hd {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .card-hd b { color: var(--rose-d); font-size: .98rem; }
+  .mini-tabs { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+
+  .fin-grafico-wrap {
+    position: relative;
+    height: 205px;
+    width: 100%;
+    margin-top: 6px;
+  }
+  .grafico-wrap.fluxo {
+    position: relative;
+    height: 235px;
+    width: 100%;
+    margin-top: 6px;
+  }
+  .detalhe-interativo {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: var(--rosa);
+    color: var(--rose-d);
+    font-size: .82rem;
+    font-weight: 600;
+  }
+
+  /* Barra de período unificada (usada nas seções 1 e 2) */
+  .fluxo-tempo-barra {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .fluxo-intervalo-box {
+    display: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: var(--bg);
+    border: 1px solid #eee3e3;
+    margin-bottom: 10px;
+  }
+  .fluxo-intervalo-box.ativo { display: flex; }
+  .fluxo-intervalo-box input[type="date"] {
+    min-height: 34px;
+    padding: 4px 8px;
+    font-size: .82rem;
+    width: auto;
+  }
+  .fluxo-mini-kpis {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .fluxo-mini-card {
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: var(--bg);
+    border: 1px solid #eee3e3;
+  }
+  .fluxo-mini-card small {
+    display: block;
+    font-size: .72rem;
+    color: var(--muted);
+  }
+  .fluxo-mini-card strong {
+    display: block;
+    font-size: 1.05rem;
+    margin-top: 2px;
+    color: var(--txt);
+  }
+  .fluxo-mini-card span {
+    display: block;
+    font-size: .7rem;
+    color: var(--muted);
+    margin-top: 1px;
+  }
+
+  /* Chips e histórico */
+  .fin-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .fin-chip {
+    border: 1px solid #dcc8cd;
+    background: var(--bg);
+    color: var(--txt);
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: .76rem;
+    font-weight: 650;
+    cursor: pointer;
+  }
+  .fin-chip.ativo {
+    background: var(--rose);
+    color: #fff;
+    border-color: var(--rose);
+  }
+
+  .fin-extrato-controles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .fin-busca {
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 9px;
+    border: 1px solid #dcc8cd;
+    background: var(--surface);
+    font-size: .85rem;
+    width: 240px;
+    max-width: 100%;
+  }
+
+  .gasto-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    border-left: 3px solid var(--rose);
+  }
+  .gasto-item.estoque { border-left-color: var(--rose-d); }
+  .gasto-item.diversos { border-left-color: var(--ouro); }
+
+  .gasto-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .gasto-cat-pill {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: .74rem;
+    font-weight: 700;
+    background: var(--rosa);
+    color: var(--rose-d);
+  }
+  .gasto-item.diversos .gasto-cat-pill {
+    background: #fdf3d7;
+    color: #7a5a0c;
+  }
+
+  @media (max-width: 720px) {
+    .fin-layout { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    .fin-kpis,
+    .fluxo-mini-kpis { grid-template-columns: 1fr; }
+  }
+</style>
+
+<div class="fin-topo">
+  <div>
+    <h2>Finanças e lançamentos</h2>
+    <p>Acompanhe entradas, despesas, lucro líquido e registre seus gastos.</p>
+  </div>
+  <div class="row">
+    
+  </div>
 </div>
 
-{% include "filtro.html" %}
-
-<form class="card" method="post" action="/gastos">
-  <b style="color:var(--rose-d)">Cadastrar novo gasto</b>
-  <label for="categoria">Tipo de gasto</label>
-  <select id="categoria" name="categoria">
-    {% for c in categorias %}<option>{{c}}</option>{% endfor %}
-  </select>
-  <label for="descricao">Descrição (opcional)</label>
-  <input id="descricao" name="descricao" placeholder="Ex.: gel construtor, conta de luz, café">
-  <div class="grid">
+<!-- 1. Entradas, Despesas e Lucro no Tempo -->
+<div class="passo"><span class="n">1</span>Entradas, despesas e lucro no tempo</div>
+<section class="card" style="border-left-color:var(--ouro);margin-bottom:12px">
+  <div class="fluxo-tempo-barra">
     <div>
-      <label for="data">Data</label>
-      <input id="data" type="date" name="data" value="{{hoje}}" required>
+      <b style="color:var(--rose-d);font-size:.98rem">Movimentação financeira no período</b>
+      <small id="flx-rotulo-periodo" style="display:block;color:var(--muted)">Carregando período...</small>
     </div>
-    <div>
-      <label for="valor">Valor (R$)</label>
-      <input id="valor" name="valor" type="number" step="0.01" min="0.01" required>
+
+    <div class="mini-tabs">
+      <button type="button" class="btn mini cinza" data-flx-modo="semana">Semana</button>
+      <button type="button" class="btn mini" data-flx-modo="mes">Mês</button>
+      <button type="button" class="btn mini cinza" data-flx-modo="ano">Ano</button>
+      <button type="button" class="btn mini cinza" data-flx-modo="intervalo">Intervalo</button>
     </div>
   </div>
-  <br><button class="btn">Adicionar gasto</button>
-</form>
 
-<div class="grid">
-  <div class="card"><small>Estoque de produtos</small><div class="num">{{gastos_estoque|brl}}</div></div>
-  <div class="card"><small>Despesas diversas</small><div class="num">{{gastos_diversos|brl}}</div></div>
-</div>
+  <!-- Seletor personalizado (abre ao clicar em "Intervalo") -->
+  <div class="fluxo-intervalo-box" id="flx-intervalo-box">
+    <small style="font-weight:700;color:var(--muted)">De:</small>
+    <input type="date" id="flx-data-inicio" value="{{ hoje }}">
+    <small style="font-weight:700;color:var(--muted)">Até:</small>
+    <input type="date" id="flx-data-fim" value="{{ hoje }}">
+    <button type="button" class="btn mini" id="flx-btn-aplicar">Aplicar intervalo</button>
+  </div>
 
-<div class="card" style="border-left-color:var(--ouro)">
-  <small>Total de gastos no período</small>
-  <div class="num ouro">{{gastos_total|brl}}</div>
-</div>
-
-{% for d in gastos_lista %}
-  <div class="card row sp">
-    <div>
-      <b>{{d.cat}}</b>{% if d.descricao %} · {{d.descricao}}{% endif %}<br>
-      <small>{{d.data[8:]}}/{{d.data[5:7]}}/{{d.data[:4]}}</small>
+  <!-- 3 KPIs: Entradas -> Despesas -> Lucro de fato -->
+  <div class="fluxo-mini-kpis">
+    <div class="fluxo-mini-card">
+      <small>Entradas (Atendimentos)</small>
+      <strong id="flx-tot-entradas" style="color:var(--rose-d)">R$ 0,00</strong>
+      <span id="flx-tot-qtd">0 atendimento(s) concluído(s)</span>
     </div>
-    <div class="row">
-      <b>{{d.valor|brl}}</b>
-      <form method="post" action="/gastos" onsubmit="return confirm('Apagar este gasto?')">
-        <input type="hidden" name="acao" value="apagar">
-        <input type="hidden" name="id" value="{{d.id}}">
-        <button class="btn mini cinza">Remover</button>
-      </form>
+    <div class="fluxo-mini-card">
+      <small>Despesas (Gastos lançados)</small>
+      <strong id="flx-tot-despesas" style="color:#8f8488">R$ 0,00</strong>
+      <span>Estoque e despesas diversas</span>
+    </div>
+    <div class="fluxo-mini-card" style="background:#fdfaf3;border-color:#ede0bd">
+      <small>Lucro de fato (Saldo líquido)</small>
+      <strong id="flx-tot-lucro" style="color:#7a5a0c">R$ 0,00</strong>
+      <span>Entradas menos despesas</span>
     </div>
   </div>
-{% else %}
-  <div class="zero">Nenhum gasto lançado no período.</div>
+
+  <div class="grafico-wrap fluxo">
+    <canvas id="graficoFluxoTempo" aria-label="Gráfico interativo de entradas, despesas e lucro"></canvas>
+  </div>
+
+  <div class="detalhe-interativo" id="flx-info-ponto">
+    Toque ou clique em um dia/mês do gráfico para ver atendimentos, entradas, despesas e lucro de fato.
+  </div>
+</section>
+
+<!-- 2. Controle de Gastos e Lançamento Rápido -->
+<div class="passo"><span class="n">2</span>Gastos do período e novo lançamento</div>
+
+<section class="card" style="margin-bottom:12px">
+  <div class="fluxo-tempo-barra" style="margin-bottom:0">
+    <div>
+      <b style="color:var(--rose-d);font-size:.98rem">Período dos gastos</b>
+      <small style="display:block;color:var(--muted)">
+        Período: {{ ini[8:] }}/{{ ini[5:7] }}/{{ ini[:4] }} a {{ fim[8:] }}/{{ fim[5:7] }}/{{ fim[:4] }}
+      </small>
+    </div>
+
+    <div class="mini-tabs">
+      <a href="/financas?p=semana" class="btn mini {{ '' if p == 'semana' else 'cinza' }}">Semana</a>
+      <a href="/financas?p=mes" class="btn mini {{ '' if p == 'mes' else 'cinza' }}">Mês</a>
+      <a href="/financas?p=ano" class="btn mini {{ '' if p == 'ano' else 'cinza' }}">Ano</a>
+      <button type="button" id="btn-gastos-intervalo" class="btn mini {{ '' if p == 'custom' else 'cinza' }}">Intervalo</button>
+    </div>
+  </div>
+
+  <form method="get" action="/financas" id="box-gastos-intervalo"
+        class="fluxo-intervalo-box {{ 'ativo' if p == 'custom' else '' }}"
+        style="margin-top:10px;margin-bottom:0">
+    <input type="hidden" name="p" value="custom">
+    <small style="font-weight:700;color:var(--muted)">De:</small>
+    <input type="date" name="ini" value="{{ ini }}" required>
+    <small style="font-weight:700;color:var(--muted)">Até:</small>
+    <input type="date" name="fim" value="{{ fim }}" required>
+    <button type="submit" class="btn mini">Aplicar intervalo</button>
+  </form>
+</section>
+
+{% set tot_seguro = gastos_total if gastos_total and gastos_total > 0 else 1 %}
+{% set pct_est = ((gastos_estoque / tot_seguro) * 100) | round | int if gastos_total else 0 %}
+{% set pct_div = (100 - pct_est) if gastos_total else 0 %}
+
+<div class="fin-kpis">
+  <div class="card">
+    <small>Estoque de produtos</small>
+    <div class="fin-kpi-val">{{ gastos_estoque|brl }}</div>
+    <small>{{ pct_est }}% dos gastos no período</small>
+  </div>
+  <div class="card">
+    <small>Despesas diversas</small>
+    <div class="fin-kpi-val" style="color:#7a5a0c">{{ gastos_diversos|brl }}</div>
+    <small>{{ pct_div }}% dos gastos no período</small>
+  </div>
+  <div class="card" style="border-left-color:var(--ouro);background:linear-gradient(180deg, #fdfaf2 0%, var(--surface) 100%)">
+    <small>Total de gastos no período</small>
+    <div class="fin-kpi-val" style="color:#7a5a0c">{{ gastos_total|brl }}</div>
+    <div class="fin-barra-prop" aria-hidden="true">
+      <div class="p-est" style="width:{{ pct_est }}%"></div>
+      <div class="p-div" style="width:{{ pct_div }}%"></div>
+    </div>
+  </div>
+</div>
+
+<div class="fin-layout">
+  <form class="card" method="post" action="/gastos">
+    <div class="card-hd">
+      <b>Cadastrar novo gasto</b>
+      <span class="tag neutro">Lançamento rápido</span>
+    </div>
+
+    <label for="categoria">Tipo de gasto</label>
+    <select id="categoria" name="categoria">
+      {% for c in categorias %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+    </select>
+
+    <label for="descricao">Descrição (opcional)</label>
+    <input id="descricao" name="descricao" placeholder="Ex.: gel construtor, lixas, conta de luz">
+
+    <!-- Preenchido automaticamente conforme a categoria selecionada -->
+    <div class="fin-chips" id="chips-sugestoes" aria-label="Sugestões rápidas de descrição"></div>
+
+    <div class="grid" style="margin-top:6px">
+      <div>
+        <label for="data">Data</label>
+        <input id="data" type="date" name="data" value="{{ hoje }}" required>
+      </div>
+      <div>
+        <label for="valor">Valor (R$)</label>
+        <input id="valor" name="valor" type="number" step="0.01" min="0.01" placeholder="0,00" required>
+      </div>
+    </div>
+
+    <div style="margin-top:12px">
+      <button class="btn" style="width:100%">Adicionar gasto</button>
+    </div>
+  </form>
+
+  <section class="card" style="border-left-color:var(--ouro)">
+    <div class="card-hd">
+      <b>Distribuição dos gastos por categoria</b>
+      <span class="tag">Clique na fatia</span>
+    </div>
+    <div class="fin-grafico-wrap">
+      <canvas id="graficoGastos" aria-label="Gráfico interativo de distribuição de gastos por categoria"></canvas>
+    </div>
+    <div class="detalhe-interativo" id="info-grafico-gastos">
+      {% if gastos_total and gastos_total > 0 %}
+        Toque em uma fatia para filtrar os lançamentos por categoria.
+      {% else %}
+        Lance um gasto ao lado para visualizar a divisão por categoria.
+      {% endif %}
+    </div>
+  </section>
+</div>
+
+<!-- 3. Histórico de Lançamentos -->
+<div class="passo"><span class="n">3</span>Histórico de lançamentos ({{ gastos_lista|length }})</div>
+
+<div class="fin-extrato-controles">
+  <div class="fin-chips" id="filtros-extrato">
+    <button type="button" class="fin-chip ativo" data-filtro-cat="todos">Todos ({{ gastos_lista|length }})</button>
+    {% for c in categorias %}
+      <button type="button" class="fin-chip" data-filtro-cat="{{ c|lower }}">{{ c }}</button>
+    {% endfor %}
+  </div>
+  <input type="search" id="busca-gastos" class="fin-busca" placeholder="Buscar por descrição ou data...">
+</div>
+
+<div id="lista-gastos-container">
+  {% for d in gastos_lista %}
+    {% set eh_estoque = 'estoque' in (d.cat|lower) %}
+    <div class="card gasto-item {{ 'estoque' if eh_estoque else 'diversos' }}"
+         data-cat-nome="{{ d.cat|lower }}"
+         data-busca="{{ (d.cat ~ ' ' ~ (d.descricao or '') ~ ' ' ~ d.data[8:] ~ '/' ~ d.data[5:7] ~ '/' ~ d.data[:4])|lower }}">
+      <div style="min-width:0">
+        <div class="gasto-meta">
+          <span class="gasto-cat-pill">{{ d.cat }}</span>
+          <small style="color:var(--muted)">{{ d.data[8:] }}/{{ d.data[5:7] }}/{{ d.data[:4] }}</small>
+        </div>
+        <strong style="display:block;font-size:.92rem;margin-top:4px;color:var(--txt)">
+          {{ d.descricao if d.descricao else "Sem descrição informada" }}
+        </strong>
+      </div>
+      <div class="row" style="gap:10px;flex-shrink:0">
+        <b style="color:var(--rose-d);font-size:.98rem">{{ d.valor|brl }}</b>
+        <form method="post" action="/gastos" onsubmit="return confirm('Apagar este gasto?')">
+          <input type="hidden" name="acao" value="apagar">
+          <input type="hidden" name="id" value="{{ d.id }}">
+          <button class="btn mini cinza" title="Remover lançamento">Remover</button>
+        </form>
+      </div>
+    </div>
+  {% else %}
+    <div class="zero">Nenhum gasto lançado no período.</div>
+  {% endfor %}
+</div>
+
+<div class="zero" id="vazio-filtro-gastos" style="display:none">
+  Nenhum lançamento encontrado com esse filtro.
+</div>
+
+{# Prepara os dados de todas as categorias para o gráfico de rosca #}
+{% set ns = namespace(cat_valores=[]) %}
+{% for c in categorias %}
+  {% set ns.cat_valores = ns.cat_valores + [gastos_lista | selectattr('cat', 'equalto', c) | map(attribute='valor') | sum] %}
 {% endfor %}
+
+<script>
+window.addEventListener("DOMContentLoaded", () => {
+  const fmtBRL = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+  // Toggle da caixinha de intervalo na seção 2 (Gastos do período)
+  const btnGastosIntervalo = document.getElementById("btn-gastos-intervalo");
+  const boxGastosIntervalo = document.getElementById("box-gastos-intervalo");
+  if (btnGastosIntervalo && boxGastosIntervalo) {
+    btnGastosIntervalo.addEventListener("click", () => {
+      const aberto = boxGastosIntervalo.classList.toggle("ativo");
+      btnGastosIntervalo.classList.toggle("cinza", !aberto);
+    });
+  }
+
+  // 1. Entradas, Despesas e Lucro de fato no tempo (Semana / Mês / Ano / Intervalo)
+  const canvasFlx = document.getElementById("graficoFluxoTempo");
+  if (canvasFlx) {
+    let chartFluxo = null;
+    let dadosFlxAtual = null;
+
+    const tabsFlx = document.querySelectorAll("[data-flx-modo]");
+    const boxIntervalo = document.getElementById("flx-intervalo-box");
+    const infoPonto = document.getElementById("flx-info-ponto");
+
+    function renderizarGraficoFluxo(payload) {
+      dadosFlxAtual = payload;
+      document.getElementById("flx-rotulo-periodo").textContent = `Período: ${payload.rotulo_periodo}`;
+      document.getElementById("flx-tot-entradas").textContent = fmtBRL(payload.totais.entradas);
+      document.getElementById("flx-tot-qtd").textContent = `${payload.totais.atendimentos} atendimento(s) concluído(s)`;
+      document.getElementById("flx-tot-despesas").textContent = fmtBRL(payload.totais.despesas);
+      document.getElementById("flx-tot-lucro").textContent = fmtBRL(payload.totais.lucro);
+
+      if (chartFluxo) chartFluxo.destroy();
+
+      chartFluxo = new Chart(canvasFlx, {
+        data: {
+          labels: payload.labels,
+          datasets: [
+            {
+              type: "line",
+              label: "Lucro de fato (R$)",
+              data: payload.lucro,
+              borderColor: "#c19a38",
+              backgroundColor: "rgba(193, 154, 56, 0.14)",
+              borderWidth: 2.5,
+              tension: 0.25,
+              fill: false,
+              pointRadius: 4,
+              pointHoverRadius: 6,
+              order: 1,
+            },
+            {
+              type: "bar",
+              label: "Entradas / Atendimentos (R$)",
+              data: payload.entradas,
+              backgroundColor: "#8f3b50",
+              borderRadius: 4,
+              order: 2,
+            },
+            {
+              type: "bar",
+              label: "Despesas (R$)",
+              data: payload.despesas,
+              backgroundColor: "#d9b8bf",
+              borderRadius: 4,
+              order: 3,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            legend: {
+              position: "top",
+              labels: { boxWidth: 12, font: { size: 11 }, color: "#382e30" },
+            },
+            tooltip: {
+              callbacks: {
+                afterTitle: (items) => {
+                  const idx = items[0].dataIndex;
+                  const qtd = payload.qtd_atendimentos[idx] || 0;
+                  return `${qtd} atendimento(s) concluído(s)`;
+                },
+                label: (ctx) => `${ctx.dataset.label}: ${fmtBRL(ctx.raw)}`,
+              },
+            },
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: "#71676a", font: { size: 10 } } },
+            y: { ticks: { color: "#71676a", font: { size: 10 } } },
+          },
+          onClick: (_, elements) => {
+            if (!elements.length || !dadosFlxAtual) return;
+            const i = elements[0].index;
+            const qtd = dadosFlxAtual.qtd_atendimentos[i] || 0;
+            infoPonto.textContent =
+              `${dadosFlxAtual.labels[i]} (${qtd} atend.): Entradas ${fmtBRL(dadosFlxAtual.entradas[i])} · ` +
+              `Despesas ${fmtBRL(dadosFlxAtual.despesas[i])} · Lucro de fato ${fmtBRL(dadosFlxAtual.lucro[i])}.`;
+          },
+        },
+      });
+    }
+
+    async function carregarFluxo(modo) {
+      let url = `/api/fluxo-financeiro?modo=${encodeURIComponent(modo)}`;
+      if (modo === "intervalo") {
+        const ini = document.getElementById("flx-data-inicio").value;
+        const fim = document.getElementById("flx-data-fim").value;
+        if (!ini || !fim) return;
+        url += `&inicio=${encodeURIComponent(ini)}&fim=${encodeURIComponent(fim)}`;
+      }
+
+      infoPonto.textContent = "Carregando movimentação do período...";
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error("Erro na resposta");
+        const json = await resp.json();
+        renderizarGraficoFluxo(json);
+        infoPonto.textContent = "Toque ou clique em um dia/mês do gráfico para ver atendimentos, entradas, despesas e lucro de fato.";
+      } catch (_) {
+        infoPonto.textContent = "Não foi possível carregar os dados deste período.";
+      }
+    }
+
+    tabsFlx.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const modo = btn.getAttribute("data-flx-modo");
+        tabsFlx.forEach((b) => b.classList.toggle("cinza", b !== btn));
+
+        if (modo === "intervalo") {
+          boxIntervalo.classList.add("ativo");
+          carregarFluxo("intervalo");
+        } else {
+          boxIntervalo.classList.remove("ativo");
+          carregarFluxo(modo);
+        }
+      });
+    });
+
+    document.getElementById("flx-btn-aplicar").addEventListener("click", () => {
+      carregarFluxo("intervalo");
+    });
+
+    carregarFluxo("mes");
+  }
+
+  // 2. Atalhos rápidos dinâmicos conforme a categoria selecionada
+  const inputDesc = document.getElementById("descricao");
+  const selectCat = document.getElementById("categoria");
+  const inputValor = document.getElementById("valor");
+  const boxChips = document.getElementById("chips-sugestoes");
+
+  const SUGESTOES_POR_CATEGORIA = {
+    "Estoque de produtos": {
+      placeholder: "Ex.: gel construtor, esmalte em gel, top coat, fibra...",
+      chips: ["Gel Construtor", "Esmaltes / Top Coat", "Fibra / Tips / Molde F1", "Primer / Prep", "Decoração / Pedrarias"],
+    },
+    "Descartáveis e higiene": {
+      placeholder: "Ex.: luvas, lixas descartáveis, álcool 70%, algodão...",
+      chips: ["Luvas e Máscaras", "Lixas e Palitos", "Algodão / Papel-toalha", "Álcool 70% / Enzimático", "Envelopes Autoclave"],
+    },
+    "Equipamentos e ferramentas": {
+      placeholder: "Ex.: brocas, afiação de alicate, cabine, coletor de pó...",
+      chips: ["Brocas", "Afiação de Alicates", "Alicate / Espátula / Pincel", "Cabine UV/LED", "Motor / Coletor de Pó"],
+    },
+    "Contas fixas": {
+      placeholder: "Ex.: aluguel da sala, energia, água, internet...",
+      chips: ["Aluguel / Sala", "Energia Elétrica", "Água", "Internet / Wi-Fi"],
+    },
+    "Café e mimos": {
+      placeholder: "Ex.: café, água para clientes, bombons, lembrancinha...",
+      chips: ["Café", "Lanche", "Água / Biscoitos", "Mimo / Lembrancinha Cliente"],
+    },
+    "Marketing e divulgação": {
+      placeholder: "Ex.: impulsionamento Instagram, cartões, sacolas...",
+      chips: ["Impulsionamento Instagram", "Cartões / Papelaria", "Sacolas / Embalagens"],
+    },
+    "Outros": {
+      placeholder: "Ex.: frete de compras, limpeza geral, manutenção...",
+      chips: ["Frete / Entrega", "Material de Limpeza", "Manutenção Geral"],
+    },
+  };
+
+  function atualizarSugestoesCategoria() {
+    if (!selectCat || !boxChips) return;
+    const catAtual = selectCat.value;
+    const cfg = SUGESTOES_POR_CATEGORIA[catAtual] || SUGESTOES_POR_CATEGORIA["Outros"];
+
+    if (inputDesc) {
+      inputDesc.placeholder = cfg.placeholder;
+    }
+
+    boxChips.innerHTML = "";
+    cfg.chips.forEach((texto) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "fin-chip";
+      btn.textContent = `+ ${texto}`;
+      btn.addEventListener("click", () => {
+        if (inputDesc) inputDesc.value = texto;
+        if (inputValor) inputValor.focus();
+      });
+      boxChips.appendChild(btn);
+    });
+  }
+
+  if (selectCat) {
+    selectCat.addEventListener("change", atualizarSugestoesCategoria);
+    atualizarSugestoesCategoria();
+  }
+
+  // 3. Filtro instantâneo no histórico (por categoria + busca textual)
+  let catAtiva = "todos";
+  const itensGasto = Array.from(document.querySelectorAll(".gasto-item"));
+  const inputBusca = document.getElementById("busca-gastos");
+  const avisoVazio = document.getElementById("vazio-filtro-gastos");
+
+  function aplicarFiltroExtrato() {
+    if (!itensGasto.length) return;
+    const termo = (inputBusca ? inputBusca.value : "").trim().toLowerCase();
+    let visiveis = 0;
+
+    itensGasto.forEach((el) => {
+      const catItem = el.getAttribute("data-cat-nome") || "";
+      const texto = el.getAttribute("data-busca") || "";
+      const bateCat = catAtiva === "todos" || catItem === catAtiva;
+      const bateTexto = !termo || texto.includes(termo);
+      const mostrar = bateCat && bateTexto;
+      el.style.display = mostrar ? "flex" : "none";
+      if (mostrar) visiveis++;
+    });
+
+    if (avisoVazio) {
+      avisoVazio.style.display = visiveis === 0 ? "block" : "none";
+    }
+  }
+
+  function selecionarCategoriaFiltro(cat) {
+    catAtiva = cat;
+    document.querySelectorAll("[data-filtro-cat]").forEach((b) => {
+      b.classList.toggle("ativo", b.getAttribute("data-filtro-cat") === cat);
+    });
+    aplicarFiltroExtrato();
+  }
+
+  document.querySelectorAll("[data-filtro-cat]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selecionarCategoriaFiltro(btn.getAttribute("data-filtro-cat"));
+    });
+  });
+
+  if (inputBusca) {
+    inputBusca.addEventListener("input", aplicarFiltroExtrato);
+  }
+
+  // 4. Gráfico interativo de distribuição por todas as categorias cadastradas
+  const canvasGastos = document.getElementById("graficoGastos");
+  const infoGrafico = document.getElementById("info-grafico-gastos");
+  const catLabels = {{ categorias|tojson }};
+  const catValores = {{ ns.cat_valores|tojson }}.map(Number);
+
+  if (canvasGastos) {
+    const paletaCategorias = [
+      "#75414a",
+      "#c19a38",
+      "#5b859a",
+      "#b6747e",
+      "#9a8c90",
+      "#d4b483",
+      "#8c5a63",
+      "#6b705c",
+    ];
+
+    new Chart(canvasGastos, {
+      type: "doughnut",
+      data: {
+        labels: catLabels,
+        datasets: [{
+          data: catValores,
+          backgroundColor: catLabels.map((_, idx) => paletaCategorias[idx % paletaCategorias.length]),
+          borderWidth: 1,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: "60%",
+        plugins: {
+          legend: {
+            position: "right",
+            labels: { boxWidth: 12, font: { size: 11 }, color: "#382e30" },
+          },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => `${ctx.label}: ${fmtBRL(ctx.raw)}`,
+            },
+          },
+        },
+        onClick: (_, elements) => {
+          if (!elements.length) return;
+          const idx = elements[0].index;
+          const total = catValores.reduce((a, b) => a + b, 0) || 1;
+          const pct = ((catValores[idx] / total) * 100).toFixed(1);
+          const nomeCat = catLabels[idx];
+          infoGrafico.textContent = `${nomeCat}: ${fmtBRL(catValores[idx])} (${pct}% do total). Histórico filtrado abaixo.`;
+          selecionarCategoriaFiltro(nomeCat.toLowerCase());
+        },
+      },
+    });
+  }
+});
+</script>
+
 {% endblock %}
