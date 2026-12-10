@@ -786,7 +786,7 @@ def dashboard():
         horas_semana=horas_semana,
         lucro_semana=fin_semana["lucro"],
         receita_semana=fin_semana["rec"],
-        gasto_total_semana=fin_semana["cus"] + fin_semana["desp"],
+        gasto_total_semana=fin_semana["desp"],
         meta=meta,
         lucro_mes=lucro_mes,
         falta_meta=falta_meta,
@@ -2206,7 +2206,7 @@ def resumo(ini, fim_):
         (ini, fim_),
     ).fetchone()
     desp = d.execute("SELECT COALESCE(SUM(valor),0) FROM despesas WHERE data BETWEEN ? AND ?", (ini, fim_)).fetchone()[0]
-    lucro = r["rec"] - r["cus"] - desp
+    lucro = r["rec"] - desp
     return dict(
         rec=r["rec"],
         cus=r["cus"],
@@ -2257,14 +2257,14 @@ def meta_salvar():
             raise ValueError
     except ValueError:
         flash("Informe um valor de meta maior que zero.")
-        return redirect(url_for("financas"))
+        return redirect(request.referrer or url_for("dashboard"))
     db().execute(
         "INSERT INTO config(chave,valor) VALUES('meta_salario',?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor",
         (str(v),),
     )
     db().commit()
     flash("Meta de salário atualizada.")
-    return redirect(url_for("financas"))
+    return redirect(request.referrer or url_for("dashboard"))
 
 
 @app.route("/caixa")

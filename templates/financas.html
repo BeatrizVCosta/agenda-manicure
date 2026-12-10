@@ -343,7 +343,7 @@
 </div>
 
 <div class="fin-layout">
-  <form class="card" method="post" action="/gastos">
+  <form id="novo-gasto" class="card" method="post" action="/gastos" style="scroll-margin-top:16px">
     <div class="card-hd">
       <b>Cadastrar novo gasto</b>
       <span class="tag neutro">Lançamento rápido</span>
@@ -757,6 +757,13 @@ window.addEventListener("DOMContentLoaded", () => {
         },
       },
     });
+  }
+  if (window.location.hash === "#novo-gasto") {
+    const formGasto = document.getElementById("novo-gasto");
+    if (formGasto) {
+      formGasto.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (inputDesc) inputDesc.focus({ preventScroll: true });
+    }
   }
 });
 </script>

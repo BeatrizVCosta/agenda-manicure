@@ -400,7 +400,7 @@
   </div>
   <div class="row">
     <a href="/agendar" class="btn mini">Novo agendamento</a>
-    <a href="/financas" class="btn mini cinza">Lançar gasto</a>
+    <a href="/financas#novo-gasto" class="btn mini cinza">Lançar gasto</a>
   </div>
 </div>
 
@@ -493,34 +493,6 @@
     {% endfor %}
   </div>
 </section>
-
-<!-- Calendário mensal de movimento -->
-<section class="card" style="margin-bottom:12px">
-  <div class="card-hd">
-    <b>Calendário de movimento</b>
-    <div class="heat-controles">
-      <label for="heat-mes-select" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)">Selecionar mês</label>
-      <select id="heat-mes-select" class="heat-select" aria-label="Selecionar mês do calendário de movimento"></select>
-      <span class="heat-legenda">
-        Menos
-        <i class="heat-n0"></i>
-        <i class="heat-n1"></i>
-        <i class="heat-n2"></i>
-        <i class="heat-n3"></i>
-        <i class="heat-n4"></i>
-        Mais
-      </span>
-    </div>
-  </div>
-  <div class="heat-dias-semana" aria-hidden="true">
-    <span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span><span>Dom</span>
-  </div>
-  <div class="heat-grade" id="heat-grade" role="grid" aria-label="Calendário mensal de intensidade"></div>
-  <div class="detalhe-interativo" id="info-heat">
-    Toque em um dia para ver quantidade de atendimentos, horas e valor.
-  </div>
-</section>
-
 <!-- Passo 3: Plano ótimo dinâmico do Simplex + Agenda de hoje encostada -->
 <div class="bcg-layout" style="margin-bottom:12px">
   <!-- Coluna Esquerda: Gráfico Simplex + Agenda de Hoje empilhados -->
@@ -648,7 +620,32 @@
     </div>
   </section>
 </div>
-
+<!-- Calendário mensal de movimento -->
+<section class="card" style="margin-bottom:12px">
+  <div class="card-hd">
+    <b>Calendário de movimento</b>
+    <div class="heat-controles">
+      <label for="heat-mes-select" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)">Selecionar mês</label>
+      <select id="heat-mes-select" class="heat-select" aria-label="Selecionar mês do calendário de movimento"></select>
+      <span class="heat-legenda">
+        Menos
+        <i class="heat-n0"></i>
+        <i class="heat-n1"></i>
+        <i class="heat-n2"></i>
+        <i class="heat-n3"></i>
+        <i class="heat-n4"></i>
+        Mais
+      </span>
+    </div>
+  </div>
+  <div class="heat-dias-semana" aria-hidden="true">
+    <span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span><span>Dom</span>
+  </div>
+  <div class="heat-grade" id="heat-grade" role="grid" aria-label="Calendário mensal de intensidade"></div>
+  <div class="detalhe-interativo" id="info-heat">
+    Toque em um dia para ver quantidade de atendimentos, horas e valor.
+  </div>
+</section>
 <!-- Matriz BCG interativa dos serviços -->
 <div class="passo"><span class="n">3</span>Matriz BCG dos serviços</div>
 <div class="bcg-layout" style="margin-bottom:12px">
@@ -798,41 +795,59 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btn-modo-rec").addEventListener("click", () => setModo("rec"));
   document.getElementById("btn-modo-hrs").addEventListener("click", () => setModo("hrs"));
 
-  // Composição financeira da semana
-  const ctxComp = document.getElementById("graficoComposicao");
-  const lucroPos = Math.max(Number(dados.lucro_semana || 0), 0);
-  const matSem = Number(dados.custos_materiais_semana || 0);
-  const despSem = Number(dados.despesas_semana || 0);
-  const compLabels = ["Lucro semana", "Materiais", "Gastos lançados"];
-  const compValores = [lucroPos, matSem, despSem];
+  /// Composição financeira da semana (Lucro líquido, Estoque de produtos e Outras despesas)
+  const canvasComposicao = document.getElementById("graficoComposicao");
+  if (canvasComposicao) {
+    const catsSemana = dados.gastos_categorias_semana || {};
+    const valEstoqueSem = Number(catsSemana["Estoque de produtos"] || 0);
+    const valOutrasDespSem = Object.entries(catsSemana).reduce(
+      (acc, [cat, val]) => (cat === "Estoque de produtos" ? acc : acc + Number(val || 0)),
+      0
+    );
+    const valLucroSem = Math.max(0, Number(dados.lucro_semana || 0));
 
-  new Chart(ctxComp, {
-    type: "doughnut",
-    data: {
-      labels: compLabels,
-      datasets: [{
-        data: compValores,
-        backgroundColor: ["#c19a38", "#a85f6b", "#eed0d4"],
-        borderWidth: 1,
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      cutout: "62%",
-      plugins: {
-        legend: { position: "right", labels: { boxWidth: 12, font: { size: 11 }, color: "#382e30" } }
+    const labelsComp = ["Lucro líquido", "Estoque de produtos", "Outras despesas"];
+    const valoresComp = [valLucroSem, valEstoqueSem, valOutrasDespSem];
+
+    new Chart(canvasComposicao, {
+      type: "doughnut",
+      data: {
+        labels: labelsComp,
+        datasets: [{
+          data: valoresComp,
+          backgroundColor: [
+            "#c19a38", // Lucro líquido (ouro)
+            "#75414a", // Estoque de produtos (vinho escuro)
+            "#d9b8bf", // Outras despesas (rosé claro)
+          ],
+          borderWidth: 1,
+        }],
       },
-      onClick: (_, elements) => {
-        if (!elements.length) return;
-        const i = elements[0].index;
-        const total = compValores.reduce((a, b) => a + b, 0) || 1;
-        const pct = ((compValores[i] / total) * 100).toFixed(1);
-        infoComp.textContent = `${compLabels[i]}: ${fmtBRL(compValores[i])} (${pct}% do total semanal).`;
-      }
-    }
-  });
-
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: "62%",
+        plugins: {
+          legend: {
+            position: "right",
+            labels: { boxWidth: 12, font: { size: 11 }, color: "#382e30" },
+          },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => `${ctx.label}: ${fmtBRL(ctx.raw)}`,
+            },
+          },
+        },
+        onClick: (_, elements) => {
+          if (!elements.length || !infoComp) return;
+          const idx = elements[0].index;
+          const total = valoresComp.reduce((a, b) => a + b, 0) || 1;
+          const pct = ((valoresComp[idx] / total) * 100).toFixed(1);
+          infoComp.textContent = `${labelsComp[idx]}: ${fmtBRL(valoresComp[idx])} (${pct}% da movimentação da semana).`;
+        },
+      },
+    });
+  }
   // Matriz BCG interativa (X = Lucro/h, Y = Concluídos)
   const servicosBcg = dados.bcg_servicos || [];
   const canvasBcg = document.getElementById("graficoBcg");
