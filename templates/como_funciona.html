@@ -13,6 +13,17 @@
 <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js" async></script>
 
 <style>
+  .cf-hero,
+  .cf-hero * ,
+  .cf-simplex-bloco,
+  .cf-simplex-bloco *,
+  .cf-grid-2,
+  .cf-grid-2 *,
+  .cf-rodape-info,
+  .cf-rodape-info * {
+    box-sizing: border-box;
+    min-width: 0;
+  }
   .cf-hero {
     margin-bottom: 12px;
     border-left-color: var(--rose-d);
@@ -21,6 +32,60 @@
   .cf-hero h2 {
     margin: 0 0 6px;
     color: var(--rose-d);
+  }
+  .cf-pwa-card {
+    margin-bottom: 12px;
+    border-left-color: var(--rose-d);
+    background: #fcf8f9;
+  }
+  .cf-pwa-card p {
+    margin: 6px 0 4px;
+    font-size: .84rem;
+    line-height: 1.5;
+  }
+  .cf-pwa-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 8px;
+  }
+  .cf-pwa-box {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid #eadfe1;
+    font-size: .82rem;
+    line-height: 1.45;
+  }
+  .cf-pwa-box-titulo {
+    display: block;
+    color: var(--rose-d);
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+  .cf-pwa-box ol {
+    display: block !important;
+    margin: 0;
+    padding-left: 18px;
+    list-style: decimal outside;
+  }
+  .cf-pwa-box li {
+    display: list-item !important;
+    margin-bottom: 5px;
+    white-space: normal !important;
+  }
+  .cf-pwa-box li:last-child {
+    margin-bottom: 0;
+  }
+  .cf-pwa-box li strong {
+    display: inline !important;
+    color: var(--rose-d);
+    font-weight: 700;
+  }
+  @media (max-width: 760px) {
+    .cf-pwa-grid {
+      grid-template-columns: 1fr;
+    }
   }
   .cf-grid-2 {
     display: grid;
@@ -52,6 +117,12 @@
     border-radius: 10px;
     background: #faf6f7;
     border: 1px dashed #d8c6ca;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .cf-matriz-wrap {
+    width: 100%;
+    max-width: 100%;
     overflow-x: auto;
   }
   .cf-matriz {
@@ -114,6 +185,9 @@
     border-radius: 10px;
     background: var(--bg);
     border: 1px solid #eadfe1;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
   }
   .cf-subcard h3 {
     margin: 0 0 6px;
@@ -122,9 +196,18 @@
   }
   .cf-grafico {
     position: relative;
-    height: 185px;
+    display: block;
     width: 100%;
-    margin-top: 8px;
+    max-width: 100%;
+    height: 195px;
+    margin: 8px auto 0;
+    overflow: hidden;
+  }
+  .cf-grafico canvas {
+    display: block;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100% !important;
   }
   .cf-decisoes-3 {
     display: grid;
@@ -185,8 +268,11 @@
     margin-bottom: 2px;
   }
   @media (max-width: 760px) {
-    .cf-grid-2, .cf-fluxo, .cf-pesos-grid, .cf-simplex-subgrid, .cf-decisoes-3, .cf-quadrantes, .cf-contato-grid {
+    .cf-pwa-grid, .cf-grid-2, .cf-fluxo, .cf-pesos-grid, .cf-simplex-subgrid, .cf-decisoes-3, .cf-quadrantes, .cf-contato-grid {
       grid-template-columns: 1fr;
+    }
+    .cf-grafico {
+      height: 180px;
     }
   }
 </style>
@@ -234,6 +320,36 @@
     Entenda como o sistema organiza a rotina, calcula pesos a partir das suas escolhas em Configurações,
     sugere horários no AHP e apoia a análise do mix de serviços e da rentabilidade — sempre com a decisão final com você.
   </small>
+</section>
+
+<section class="card cf-pwa-card">
+  <div class="row sp">
+    <b style="color:var(--rose-d)">Uso como aplicativo no celular (PWA) e adaptação da tela</b>
+    <span class="tag neutro">PWA · Celular e Navegador</span>
+  </div>
+  <p>
+    Este sistema é um <strong>PWA (Progressive Web App)</strong>: você pode acessá-lo pelo navegador normalmente e também instalá-lo na tela inicial do celular para abrir com visualização de aplicativo. A estrutura centralizada e responsiva da interface foi pensada justamente para caber bem na tela do smartphone e manter a navegação confortável no modo app — uma necessidade apontada pela nail designer para usar o sistema no celular como app, além do navegador.
+  </p>
+  <div class="cf-pwa-grid">
+    <div class="cf-pwa-box">
+      <span class="cf-pwa-box-titulo">Como instalar no Android (Chrome)</span>
+      <ol>
+        <li>Abra o endereço do sistema no <strong>Google Chrome</strong>.</li>
+        <li>Toque no menu de três pontos (<strong>⋮</strong>) no canto superior direito.</li>
+        <li>Selecione <strong>"Instalar aplicativo"</strong> ou <strong>"Adicionar à tela inicial"</strong> e confirme.</li>
+        <li>O ícone <strong>Agenda Nails</strong> aparecerá na tela do celular para abrir como app.</li>
+      </ol>
+    </div>
+    <div class="cf-pwa-box">
+      <span class="cf-pwa-box-titulo">Como instalar no iPhone / iPad (Safari)</span>
+      <ol>
+        <li>Abra o endereço do sistema no <strong>Safari</strong>.</li>
+        <li>Toque no botão de <strong>Compartilhar</strong> (quadrado com seta para cima).</li>
+        <li>Role as opções e toque em <strong>"Adicionar à Tela de Início"</strong>.</li>
+        <li>Confirme o nome e toque em <strong>"Adicionar"</strong> para usar em tela cheia como app.</li>
+      </ol>
+    </div>
+  </div>
 </section>
 
 <section class="card" style="margin-bottom:12px">
@@ -287,36 +403,38 @@
         $$A = \begin{bmatrix} 1 & c_{12} & c_{13} \\ 1/c_{12} & 1 & c_{23} \\ 1/c_{13} & 1/c_{23} & 1 \end{bmatrix}, \qquad w_i = \frac{1}{3}\sum_{j=1}^{3}\frac{a_{ij}}{\sum_{k=1}^{3}a_{kj}}$$
       </div>
 
-      <table class="cf-matriz" aria-label="Matriz AHP dinâmica">
-        <thead>
-          <tr>
-            <th>Critério</th>
-            <th>C1 · Ociosidade</th>
-            <th>C2 · Equilíbrio</th>
-            <th>C3 · Preferência</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>C1 · Ociosidade</td>
-            <td>1</td>
-            <td>{{ cfg.c12 }}</td>
-            <td>{{ cfg.c13 }}</td>
-          </tr>
-          <tr>
-            <td>C2 · Equilíbrio</td>
-            <td>{{ '%.2f'|format(a21) }}</td>
-            <td>1</td>
-            <td>{{ cfg.c23 }}</td>
-          </tr>
-          <tr>
-            <td>C3 · Preferência</td>
-            <td>{{ '%.2f'|format(a31) }}</td>
-            <td>{{ '%.2f'|format(a32) }}</td>
-            <td>1</td>
-          </tr>
-        </tbody>
-      </table>
+      <div class="cf-matriz-wrap">
+        <table class="cf-matriz" aria-label="Matriz AHP dinâmica">
+          <thead>
+            <tr>
+              <th>Critério</th>
+              <th>C1 · Ociosidade</th>
+              <th>C2 · Equilíbrio</th>
+              <th>C3 · Preferência</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>C1 · Ociosidade</td>
+              <td>1</td>
+              <td>{{ cfg.c12 }}</td>
+              <td>{{ cfg.c13 }}</td>
+            </tr>
+            <tr>
+              <td>C2 · Equilíbrio</td>
+              <td>{{ '%.2f'|format(a21) }}</td>
+              <td>1</td>
+              <td>{{ cfg.c23 }}</td>
+            </tr>
+            <tr>
+              <td>C3 · Preferência</td>
+              <td>{{ '%.2f'|format(a31) }}</td>
+              <td>{{ '%.2f'|format(a32) }}</td>
+              <td>1</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <div>
@@ -351,7 +469,7 @@
     <small>Duas aplicações distintas no sistema: mix da semana e avaliação do catálogo</small>
   </div>
   <p style="margin:6px 0 4px;font-size:.84rem">
-    O modelo de programação linear (<strong>Simplex</strong>) é usado em dois momentos diferentes: para sugerir <strong>quantos atendimentos adicionais cabem na semana</strong> e para apoiar a <strong>avaliação de cada serviço do catálogo</strong>.
+    O modelo de programação linear (<strong>Simplex</strong>) é aplicado em dois momentos diferentes: para sugerir a <strong>combinação mais lucrativa de serviços na semana</strong> e para apoiar a <strong>avaliação de cada serviço do catálogo</strong>.
   </p>
 
   <div class="cf-formula-box">
@@ -362,7 +480,7 @@
     <div class="cf-subcard">
       <h3>2A. Mix ideal da semana (no Início)</h3>
       <p style="margin:0 0 6px;font-size:.82rem">
-        Foca no <strong>tempo livre da agenda</strong>: considera o que já está agendado, a duração de cada serviço ($h_j$), o lucro líquido ($L_j = \text{preço}_j - \text{custo}_j$) e os limites de encaixe para sugerir onde vale buscar novas clientes na semana.
+        Sugere a <strong>combinação mais lucrativa de serviços na semana</strong> considerando a duração de cada serviço ($h_j$), o lucro líquido ($L_j = \text{preço}_j - \text{custo}_j$) e o tempo disponível. Conforme os atendimentos vão acontecendo, você acompanha a meta dessas combinações e vê a atualização da combinação de acordo com o que foi efetivamente agendado — um recurso útil para direcionar a divulgação e chamar mais atenção para os serviços do mix na tentativa de bater a meta.
       </p>
       <div class="cf-grafico">
         <canvas id="graficoMixSemanalDidatico" aria-label="Gráfico ilustrativo do mix ideal da semana"></canvas>
@@ -470,77 +588,91 @@
 (() => {
   if (typeof Chart === "undefined") return;
 
-  const cMix = document.getElementById("graficoMixSemanalDidatico");
-  if (cMix) {
-    new Chart(cMix, {
-      type: "bar",
-      data: {
-        labels: ["Manutenção", "Alongamento", "Esmaltação", "Spa"],
-        datasets: [
-          { label: "Já agendado (ex.)", data: [4, 2, 3, 1], backgroundColor: "#75414a", borderRadius: 4 },
-          { label: "Vagas sugeridas (ex.)", data: [2, 1, 2, 0], backgroundColor: "#c19a38", borderRadius: 4 }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { position: "bottom", labels: { boxWidth: 11, font: { size: 10.5 } } } },
-        scales: {
-          x: { stacked: true, ticks: { font: { size: 10 } } },
-          y: { stacked: true, beginAtZero: true, ticks: { stepSize: 1, font: { size: 10 } } }
-        }
-      }
-    });
+  const charts = [];
+
+  const baseOptions = {
+    responsive: true,
+    maintainAspectRatio: false,
+    resizeDelay: 100,
+    animation: { duration: 250 },
+    layout: { padding: { top: 4, right: 6, bottom: 0, left: 0 } }
+  };
+
+  function criarGrafico(canvasId, config) {
+    const el = document.getElementById(canvasId);
+    if (!el) return;
+    const chart = new Chart(el, config);
+    charts.push(chart);
   }
 
-  const cAv = document.getElementById("graficoAvaliacaoServicosDidatico");
-  if (cAv) {
-    new Chart(cAv, {
-      type: "bar",
-      data: {
-        labels: ["Priorizar", "Manter", "Repensar"],
-        datasets: [{
-          label: "Serviços no catálogo (ex.)",
-          data: [3, 4, 1],
-          backgroundColor: ["#2e854b", "#d49412", "#c93b32"],
-          borderRadius: 6
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
-        scales: {
-          x: { ticks: { font: { size: 10.5 } } },
-          y: { beginAtZero: true, ticks: { stepSize: 1, font: { size: 10 } } }
-        }
+  criarGrafico("graficoMixSemanalDidatico", {
+    type: "bar",
+    data: {
+      labels: ["Manutenção", "Alongamento", "Esmaltação", ""],
+      datasets: [
+        { label: "Agendado (ex.)", data: [4, 2, 3, 1], backgroundColor: "#75414a", borderRadius: 4 },
+        { label: "Meta / Mix (ex.)", data: [6, 3, 5, 1], backgroundColor: "#c19a38", borderRadius: 4 }
+      ]
+    },
+    options: {
+      ...baseOptions,
+      plugins: { legend: { position: "bottom", labels: { boxWidth: 10, padding: 8, font: { size: 10 } } } },
+      scales: {
+        x: { ticks: { font: { size: 9.5 }, maxRotation: 0, autoSkip: false } },
+        y: { beginAtZero: true, ticks: { stepSize: 1, font: { size: 9.5 } } }
       }
-    });
-  }
+    }
+  });
 
-  const cFin = document.getElementById("graficoFluxoFinanceiroDidatico");
-  if (cFin) {
-    new Chart(cFin, {
-      type: "bar",
-      data: {
-        labels: ["Sem 1 (ex.)", "Sem 2 (ex.)", "Sem 3 (ex.)", "Sem 4 (ex.)"],
-        datasets: [
-          { label: "Entradas concluídas", data: [900, 1150, 980, 1240], backgroundColor: "#a85f6b", borderRadius: 5 },
-          { label: "Gastos lançados", data: [240, 310, 190, 280], backgroundColor: "#9c8f93", borderRadius: 5 },
-          { label: "Lucro real", data: [660, 840, 790, 960], backgroundColor: "#c19a38", borderRadius: 5 }
-        ]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { position: "bottom", labels: { boxWidth: 11, font: { size: 10.5 } } } },
-        scales: {
-          x: { ticks: { font: { size: 10 } } },
-          y: { beginAtZero: true, ticks: { font: { size: 10 } } }
-        }
+  criarGrafico("graficoAvaliacaoServicosDidatico", {
+    type: "bar",
+    data: {
+      labels: ["Priorizar", "Manter", "Repensar"],
+      datasets: [{
+        label: "Serviços no catálogo (ex.)",
+        data: [3, 4, 1],
+        backgroundColor: ["#2e854b", "#d49412", "#c93b32"],
+        borderRadius: 6
+      }]
+    },
+    options: {
+      ...baseOptions,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { font: { size: 10 }, maxRotation: 0, autoSkip: false } },
+        y: { beginAtZero: true, ticks: { stepSize: 1, font: { size: 9.5 } } }
       }
+    }
+  });
+
+  criarGrafico("graficoFluxoFinanceiroDidatico", {
+    type: "bar",
+    data: {
+      labels: ["Sem 1", "Sem 2", "Sem 3", "Sem 4"],
+      datasets: [
+        { label: "Entradas", data: [900, 1150, 980, 1240], backgroundColor: "#a85f6b", borderRadius: 4 },
+        { label: "Gastos", data: [240, 310, 190, 280], backgroundColor: "#9c8f93", borderRadius: 4 },
+        { label: "Lucro real", data: [660, 840, 790, 960], backgroundColor: "#c19a38", borderRadius: 4 }
+      ]
+    },
+    options: {
+      ...baseOptions,
+      plugins: { legend: { position: "bottom", labels: { boxWidth: 10, padding: 8, font: { size: 10 } } } },
+      scales: {
+        x: { ticks: { font: { size: 9.5 }, maxRotation: 0, autoSkip: false } },
+        y: { beginAtZero: true, ticks: { font: { size: 9.5 } } }
+      }
+    }
+  });
+
+  const forcarRedimensionamento = () => {
+    charts.forEach((c) => {
+      c.resize();
     });
-  }
+  };
+
+  window.addEventListener("resize", forcarRedimensionamento);
+  window.addEventListener("orientationchange", () => setTimeout(forcarRedimensionamento, 150));
 })();
 </script>
 
