@@ -433,46 +433,47 @@
     display: none;
   }
   @media (max-width: 640px) {
-    .cal-celula.sem-celula .cal-badge-zero {
+    .cal-celula .cal-badge-zero {
       display: inline-block;
       background: rgba(255, 255, 255, .72);
       color: var(--muted);
     }
   }
-  @media (max-width: 640px) {
+@media (max-width: 640px) {
     .ag-kpis { grid-template-columns: 1fr; }
     .cal-ano-grid { grid-template-columns: 1fr; }
     .cal-semana-header { gap: 3px; }
     .cal-semana-header span { font-size: .66rem; }
     .cal-mes-grid { gap: 3px; }
-    .cal-celula { min-height: 54px; padding: 4px; }
-    .cal-celula.sem-celula {
-      min-height: 58px;
+    .cal-celula-vazia { min-height: 52px; border-radius: 8px; }
+    .cal-celula {
+      min-height: 52px;
       padding: 4px 3px;
       align-items: center;
       text-align: center;
       justify-content: center;
       gap: 3px;
     }
-    .cal-celula.sem-celula .cal-celula-topo {
+    .cal-celula.sem-celula { min-height: 58px; }
+    .cal-celula .cal-celula-topo {
       flex-direction: column;
       align-items: center;
       justify-content: center;
       gap: 2px;
     }
-    .cal-celula.sem-celula .cal-dia-num {
+    .cal-celula .cal-dia-num {
       font-size: .66rem;
       font-weight: 700;
       line-height: 1.05;
       letter-spacing: -0.02em;
     }
-    .cal-celula.sem-celula .cal-badge-qtd {
+    .cal-celula .cal-badge-qtd {
       padding: 1px 5px;
       font-size: .74rem;
       font-weight: 800;
       line-height: 1.15;
     }
-    .cal-celula.sem-celula .cal-celula-sub {
+    .cal-celula .cal-celula-sub {
       display: none;
     }
   }
