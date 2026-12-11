@@ -1,249 +1,547 @@
 {% extends "base.html" %}
 {% block c %}
 
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+  window.MathJax = {
+    tex: {
+      inlineMath: [['$', '$'], ['\\(', '\\)']],
+      displayMath: [['$$', '$$'], ['\\[', '\\]']]
+    }
+  };
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js" async></script>
+
 <style>
-  .sad-hero {
+  .cf-hero {
+    margin-bottom: 12px;
     border-left-color: var(--rose-d);
-    background: linear-gradient(180deg, #fcf7f8 0%, var(--surface) 100%);
+    background: linear-gradient(180deg, #fdf8f9 0%, var(--surface) 100%);
   }
-  .sad-hero h2 {
+  .cf-hero h2 {
     margin: 0 0 6px;
     color: var(--rose-d);
-    font-size: 1.25rem;
   }
-  .sad-grid-2 {
+  .cf-grid-2 {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    gap: 12px;
+    margin-bottom: 12px;
   }
-  .sad-bloco-tec {
-    background: #faf8f9;
-    border: 1px solid #e6d8dc;
-    border-radius: 10px;
-    padding: 11px 12px;
-    margin-top: 8px;
-  }
-  .sad-bloco-tec b {
-    display: block;
-    color: var(--rose-d);
-    font-size: .88rem;
-    margin-bottom: 4px;
-  }
-  .sad-formula {
-    margin: 6px 0;
-    padding: 8px 10px;
-    border-radius: 8px;
-    background: #fff;
-    border: 1px solid #eadfe1;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: .78rem;
-    color: var(--txt);
-    overflow-x: auto;
-    line-height: 1.45;
-  }
-  .sad-pesos {
+  .cf-fluxo {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
     margin-top: 8px;
   }
-  .sad-peso-card {
-    padding: 8px 10px;
-    border-radius: 9px;
+  .cf-etapa {
+    padding: 10px 12px;
+    border-radius: 10px;
     background: var(--bg);
-    border: 1px solid #eee3e3;
+    border: 1px solid #eadfe1;
   }
-  .sad-peso-card small {
-    display: block;
-    color: var(--muted);
-    font-size: .72rem;
-  }
-  .sad-peso-card strong {
+  .cf-etapa strong {
     display: block;
     color: var(--rose-d);
-    font-size: 1rem;
-    margin-top: 2px;
+    font-size: .88rem;
+    margin-bottom: 3px;
   }
-  .sad-tabela {
+  .cf-formula-box {
+    margin: 8px 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #faf6f7;
+    border: 1px dashed #d8c6ca;
+    overflow-x: auto;
+  }
+  .cf-matriz {
     width: 100%;
     border-collapse: collapse;
+    margin-top: 8px;
     font-size: .82rem;
-    margin-top: 6px;
   }
-  .sad-tabela th,
-  .sad-tabela td {
-    padding: 8px 6px;
-    border-bottom: 1px solid #efe4e6;
-    text-align: left;
-    vertical-align: top;
+  .cf-matriz th,
+  .cf-matriz td {
+    border: 1px solid #eadfe1;
+    padding: 7px 8px;
+    text-align: center;
   }
-  .sad-tabela th {
+  .cf-matriz th {
+    background: var(--rosa);
     color: var(--rose-d);
     font-weight: 700;
   }
-  @media (max-width: 720px) {
-    .sad-grid-2,
-    .sad-pesos {
+  .cf-matriz td:first-child,
+  .cf-matriz th:first-child {
+    text-align: left;
+    font-weight: 700;
+  }
+  .cf-pesos-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .cf-peso-card {
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: var(--bg);
+    border: 1px solid #eadfe1;
+    text-align: center;
+  }
+  .cf-peso-card small {
+    display: block;
+    font-size: .72rem;
+    color: var(--muted);
+  }
+  .cf-peso-card strong {
+    display: block;
+    font-size: .95rem;
+    color: var(--rose-d);
+    margin-top: 2px;
+  }
+  .cf-simplex-bloco {
+    margin-bottom: 12px;
+  }
+  .cf-simplex-subgrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 10px;
+  }
+  .cf-subcard {
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--bg);
+    border: 1px solid #eadfe1;
+  }
+  .cf-subcard h3 {
+    margin: 0 0 6px;
+    font-size: .96rem;
+    color: var(--rose-d);
+  }
+  .cf-grafico {
+    position: relative;
+    height: 185px;
+    width: 100%;
+    margin-top: 8px;
+  }
+  .cf-decisoes-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .cf-decisao-box {
+    padding: 8px 10px;
+    border-radius: 9px;
+    border: 1px solid #eadfe1;
+    background: var(--surface);
+    font-size: .79rem;
+  }
+  .cf-decisao-box strong {
+    display: block;
+    margin-bottom: 2px;
+  }
+  .cf-quadrantes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .cf-quad {
+    padding: 9px 11px;
+    border-radius: 9px;
+    border: 1px solid #eadfe1;
+    background: var(--bg);
+    font-size: .82rem;
+  }
+  .cf-quad strong {
+    display: block;
+    color: var(--rose-d);
+    margin-bottom: 2px;
+  }
+  .cf-rodape-info {
+    margin-top: 12px;
+    border-left-color: var(--ouro);
+    background: #fdfaf3;
+  }
+  .cf-contato-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 8px;
+  }
+  .cf-contato-item {
+    padding: 9px 11px;
+    border-radius: 9px;
+    background: var(--surface);
+    border: 1px solid #eadfe1;
+    font-size: .8rem;
+  }
+  .cf-contato-item strong {
+    display: block;
+    color: var(--rose-d);
+    margin-bottom: 2px;
+  }
+  @media (max-width: 760px) {
+    .cf-grid-2, .cf-fluxo, .cf-pesos-grid, .cf-simplex-subgrid, .cf-decisoes-3, .cf-quadrantes, .cf-contato-grid {
       grid-template-columns: 1fr;
     }
   }
 </style>
 
-<section class="card sad-hero" data-tour-step="1" data-tour-title="Como o sistema funciona" data-tour-desc="Visão geral do papel do sistema no dia a dia do estúdio e na avaliação técnica.">
-  <h2>Como funciona o sistema e o Apoio à Decisão (SAD)</h2>
-  <p style="margin:0;font-size:.88rem;line-height:1.5">
-    Este sistema organiza a rotina de agendamentos, o catálogo de serviços, os gastos do estúdio e a meta de ganhos.
-    Mais do que guardar registros, ele atua como um <strong>Sistema de Apoio à Decisão (SAD)</strong>: cruza horários livres,
-    duração dos procedimentos, custos, tempo de cadeira e preferências para sugerir caminhos — mas <strong>quem decide é sempre você</strong>.
+{% macro frac_to_float(v) -%}
+  {%- set s = (v|string).strip() -%}
+  {%- if '/' in s -%}
+    {%- set partes = s.split('/') -%}
+    {{ (partes[0]|float) / (partes[1]|float) }}
+  {%- else -%}
+    {{ s|float }}
+  {%- endif -%}
+{%- endmacro %}
+
+{% set a12 = frac_to_float(cfg.c12)|float %}
+{% set a13 = frac_to_float(cfg.c13)|float %}
+{% set a23 = frac_to_float(cfg.c23)|float %}
+
+{% set a21 = (1.0 / a12) if a12 != 0 else 1.0 %}
+{% set a31 = (1.0 / a13) if a13 != 0 else 1.0 %}
+{% set a32 = (1.0 / a23) if a23 != 0 else 1.0 %}
+
+{% set col1 = 1.0 + a21 + a31 %}
+{% set col2 = a12 + 1.0 + a32 %}
+{% set col3 = a13 + a23 + 1.0 %}
+
+{% set w1 = ((1.0 / col1) + (a12 / col2) + (a13 / col3)) / 3.0 %}
+{% set w2 = ((a21 / col1) + (1.0 / col2) + (a23 / col3)) / 3.0 %}
+{% set w3 = ((a31 / col1) + (a32 / col2) + (1.0 / col3)) / 3.0 %}
+
+{% set aw1 = 1.0 * w1 + a12 * w2 + a13 * w3 %}
+{% set aw2 = a21 * w1 + 1.0 * w2 + a23 * w3 %}
+{% set aw3 = a31 * w1 + a32 * w2 + 1.0 * w3 %}
+
+{% set r1 = (aw1 / w1) if w1 > 0 else 3.0 %}
+{% set r2 = (aw2 / w2) if w2 > 0 else 3.0 %}
+{% set r3 = (aw3 / w3) if w3 > 0 else 3.0 %}
+{% set lambda_max = (r1 + r2 + r3) / 3.0 %}
+{% set ci_calc = ((lambda_max - 3.0) / 2.0) if ((lambda_max - 3.0) / 2.0) > 0 else 0.0 %}
+{% set cr_calc = ci_calc / 0.58 %}
+
+<section class="card cf-hero">
+  <h2>Como funciona o sistema de apoio à decisão (SAD)</h2>
+  <small>
+    Entenda como o sistema organiza a rotina, calcula pesos a partir das suas escolhas em Configurações,
+    sugere horários no AHP e apoia a análise do mix de serviços e da rentabilidade — sempre com a decisão final com você.
+  </small>
+</section>
+
+<section class="card" style="margin-bottom:12px">
+  <div class="row sp">
+    <b style="color:var(--rose-d)">Fluxo de uso no dia a dia</b>
+    <small>Como as telas se conectam</small>
+  </div>
+  <div class="cf-fluxo">
+    <div class="cf-etapa">
+      <strong>1. Configurações</strong>
+      <small>Defina expediente, almoço, dias de folga e as comparações entre critérios do AHP.</small>
+    </div>
+    <div class="cf-etapa">
+      <strong>2. Serviços</strong>
+      <small>Cadastre preço, custo de material e duração por nível para calcular lucro líquido e lucro/h.</small>
+    </div>
+    <div class="cf-etapa">
+      <strong>3. Novo agendamento</strong>
+      <small>Escolha procedimento, nível, duração, preferências da cliente e flexibilizações ranqueadas pelo AHP.</small>
+    </div>
+    <div class="cf-etapa">
+      <strong>4. Agenda</strong>
+      <small>Acompanhe os dias, conclua, cancele, remarque ou reajuste durações conforme o andamento real.</small>
+    </div>
+    <div class="cf-etapa">
+      <strong>5. Finanças</strong>
+      <small>Lance gastos por categoria e acompanhe entradas concluídas, despesas e lucro líquido.</small>
+    </div>
+    <div class="cf-etapa">
+      <strong>6. Início (Dashboard)</strong>
+      <small>Visualize meta mensal, mix ideal da semana, calendário de movimento e matriz BCG.</small>
+    </div>
+  </div>
+</section>
+
+<section class="card" style="margin-bottom:12px">
+  <div class="row sp">
+    <b style="color:var(--rose-d)">1. Ranqueamento de horários · AHP (dinâmico)</b>
+    <span class="tag neutro">Atualiza com Configurações</span>
+  </div>
+  <p style="margin:6px 0 4px;font-size:.84rem">
+    Quando você altera as comparações par a par em <strong>Configurações</strong>, a matriz, os pesos e a razão de consistência ($CR$) refletem imediatamente a sua calibragem:
   </p>
-</section>
+  <small style="display:block;margin-bottom:6px">
+    • <b>Critério 1:</b> {{ criterio_ociosidade }} · <b>Critério 2:</b> {{ criterio_equilibrio }} · <b>Critério 3:</b> {{ criterio_preferencia }}
+  </small>
 
-<div class="passo"><span class="n">1</span>Para que serve cada parte na prática</div>
-
-<section class="card" data-tour-step="2" data-tour-title="Significado das sugestões para a nail designer" data-tour-desc="Tradução prática das recomendações do sistema para o trabalho real na mesa.">
-  <div class="sad-grid-2">
+  <div class="cf-grid-2" style="margin-bottom:0">
     <div>
-      <b style="color:var(--rose-d)">O que significa uma sugestão de horário?</b>
-      <p style="margin:4px 0 0;font-size:.84rem;line-height:1.45">
-        O sistema procura encaixes que evitem "buracos" curtos entre clientes, respeitem o dia de folga e o horário de almoço,
-        distribuam o esforço da semana e considerem quando a cliente prefere ser atendida.
-      </p>
+      <div class="cf-formula-box">
+        $$A = \begin{bmatrix} 1 & c_{12} & c_{13} \\ 1/c_{12} & 1 & c_{23} \\ 1/c_{13} & 1/c_{23} & 1 \end{bmatrix}, \qquad w_i = \frac{1}{3}\sum_{j=1}^{3}\frac{a_{ij}}{\sum_{k=1}^{3}a_{kj}}$$
+      </div>
+
+      <table class="cf-matriz" aria-label="Matriz AHP dinâmica">
+        <thead>
+          <tr>
+            <th>Critério</th>
+            <th>C1 · Ociosidade</th>
+            <th>C2 · Equilíbrio</th>
+            <th>C3 · Preferência</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>C1 · Ociosidade</td>
+            <td>1</td>
+            <td>{{ cfg.c12 }}</td>
+            <td>{{ cfg.c13 }}</td>
+          </tr>
+          <tr>
+            <td>C2 · Equilíbrio</td>
+            <td>{{ '%.2f'|format(a21) }}</td>
+            <td>1</td>
+            <td>{{ cfg.c23 }}</td>
+          </tr>
+          <tr>
+            <td>C3 · Preferência</td>
+            <td>{{ '%.2f'|format(a31) }}</td>
+            <td>{{ '%.2f'|format(a32) }}</td>
+            <td>1</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
+
     <div>
-      <b style="color:var(--rose-d)">O que significa Priorizar, Manter ou Repensar?</b>
-      <p style="margin:4px 0 0;font-size:.84rem;line-height:1.45">
-        Não é uma ordem de apagar serviços. <strong>Priorizar</strong> mostra o que rende mais por hora trabalhada;
-        <strong>Manter</strong> indica equilíbrio; <strong>Repensar</strong> avisa que vale revisar preço, gasto com material ou tempo de execução.
-      </p>
+      <div class="cf-pesos-grid">
+        <div class="cf-peso-card">
+          <small>Peso · Ociosidade</small>
+          <strong>{{ '%.1f'|format(w1 * 100) }}%</strong>
+        </div>
+        <div class="cf-peso-card">
+          <small>Peso · Equilíbrio</small>
+          <strong>{{ '%.1f'|format(w2 * 100) }}%</strong>
+        </div>
+        <div class="cf-peso-card">
+          <small>Peso · Preferência</small>
+          <strong>{{ '%.1f'|format(w3 * 100) }}%</strong>
+        </div>
+      </div>
+
+      <div class="cf-formula-box">
+        $$\lambda_{\max} \approx {{ '%.4f'|format(lambda_max) }}, \qquad CI = \frac{\lambda_{\max} - 3}{2} \approx {{ '%.4f'|format(ci_calc) }}, \qquad CR = \frac{CI}{0{,}58} \approx {{ '%.4f'|format(cr_calc) }}$$
+      </div>
+      <small>
+        Referência prática: $CR \le 0{,}10$ indica boa consistência entre as comparações; valores maiores sugerem revisar alguma comparação em Configurações.
+      </small>
     </div>
   </div>
-  <div class="sad-bloco-tec">
-    <b>Por que o sistema nunca altera sua agenda ou seu catálogo sozinho?</b>
-    <span style="font-size:.83rem;line-height:1.45">
-      Na prática de um estúdio, existem fatores que não cabem numa planilha: humor ou pressa da cliente, complexidade extra vista na hora,
-      promoções pontuais ou dias de descanso pessoal. O algoritmo organiza as melhores opções; você confirma ou ajusta manualmente.
-    </span>
+</section>
+
+<section class="card cf-simplex-bloco">
+  <div class="row sp">
+    <b style="color:var(--rose-d)">2. Otimização e análise com Simplex</b>
+    <small>Duas aplicações distintas no sistema: mix da semana e avaliação do catálogo</small>
   </div>
-</section>
-
-<div class="passo"><span class="n">2</span>Critérios aplicados, como entram no cálculo e finalidade</div>
-
-<section class="card" data-tour-step="3" data-tour-title="Critérios e finalidade" data-tour-desc="Tabela comparativa ligando critério, forma de aplicação e objetivo prático.">
-  <table class="sad-tabela">
-    <thead>
-      <tr>
-        <th>Critério / Dimensão</th>
-        <th>Como é aplicado</th>
-        <th>Para que serve (para você e na análise)</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td><b>{{ criterio_ociosidade }}</b></td>
-        <td>Mede o maior intervalo livre antes ou depois do horário candidato e normaliza para que intervalos menores recebam nota maior.</td>
-        <td>Evita que você fique 1h ou 2h parada entre atendimentos sem conseguir encaixar outra cliente.</td>
-      </tr>
-      <tr>
-        <td><b>{{ criterio_equilibrio }}</b></td>
-        <td>Avalia a carga de horas já ocupadas no dia e reserva, quando aplicável, o dia mais leve da semana para criação de conteúdo.</td>
-        <td>Evita dias sobrecarregados e protege espaço para divulgar seu trabalho sem sacrificar atendimento.</td>
-      </tr>
-      <tr>
-        <td><b>{{ criterio_preferencia }}</b></td>
-        <td>Verifica se o dia da semana e o turno (manhã ou tarde) coincidem com o que a cliente informou.</td>
-        <td>Aumenta a chance de a cliente aceitar o horário de primeira, reduzindo idas e vindas na conversa.</td>
-      </tr>
-      <tr>
-        <td><b>Retorno líquido por hora e custo direto</b></td>
-        <td>Calcula <code>(preço - custo) / duração_referência</code> usando a média de horas concluídas ou a média dos níveis do serviço.</td>
-        <td>Mostra se um serviço demorado ou com muito gasto de material está pagando bem o tempo da sua cadeira.</td>
-      </tr>
-      <tr>
-        <td><b>Capacidade semanal e teto de demanda</b></td>
-        <td>Estima horas disponíveis conforme expediente, almoço e dias ativos, e limita repetições semanais pelo histórico concluído.</td>
-        <td>Evita prometer mais atendimentos do que a agenda comporta ou superestimar a procura de um serviço.</td>
-      </tr>
-    </tbody>
-  </table>
-</section>
-
-<div class="passo"><span class="n">3</span>Como os algoritmos SAD funcionam (detalhamento técnico)</div>
-
-<section class="card" data-tour-step="4" data-tour-title="Detalhes técnicos do AHP e do Simplex" data-tour-desc="Formulações, bibliotecas utilizadas e parâmetros ativos na configuração atual.">
-  <p style="margin:0 0 8px;font-size:.85rem;line-height:1.5">
-    Esta seção detalha a modelagem matemática e computacional usada pelo SAD para fins de auditoria e avaliação acadêmica.
+  <p style="margin:6px 0 4px;font-size:.84rem">
+    O modelo de programação linear (<strong>Simplex</strong>) é usado em dois momentos diferentes: para sugerir <strong>quantos atendimentos adicionais cabem na semana</strong> e para apoiar a <strong>avaliação de cada serviço do catálogo</strong>.
   </p>
 
-  <div class="sad-bloco-tec">
-    <b>1) Analytic Hierarchy Process (AHP) — biblioteca <code>ahpy</code></b>
-    <p style="margin:0;font-size:.82rem;line-height:1.45">
-      Na rota de configurações e na classificação de horários (<code>calcular_ahp</code> e <code>classificar_horarios</code>),
-      os três critérios — <em>{{ criterio_ociosidade }}</em> (C1), <em>{{ criterio_equilibrio }}</em> (C2) e
-      <em>{{ criterio_preferencia }}</em> (C3) — são comparados aos pares na escala fundamental de Saaty (<code>1/9</code> a <code>9</code>).
-      O <code>ahpy.Compare(..., random_index="saaty")</code> monta a matriz recíproca positiva <code>A</code> (onde <code>a_ji = 1 / a_ij</code>),
-      extrai o vetor de prioridades normalizado (<code>target_weights</code>) e calcula a Razão de Consistência (<code>CR</code>).
-    </p>
-    <div class="sad-formula">
-      Pontuação_j = w_ociosidade · O_j + w_equilibrio · E_j + w_preferencia · P_j<br>
-      onde O_j, E_j, P_j ∈ [0, 1] são as notas normalizadas da alternativa j e ∑ w_k = 1.
-    </div>
-    <div class="sad-pesos">
-      <div class="sad-peso-card">
-        <small>{{ criterio_ociosidade }}</small>
-        <strong>{{ '%.1f'|format((ahp.pesos.get(criterio_ociosidade, 0) or 0) * 100) }}%</strong>
-      </div>
-      <div class="sad-peso-card">
-        <small>{{ criterio_equilibrio }}</small>
-        <strong>{{ '%.1f'|format((ahp.pesos.get(criterio_equilibrio, 0) or 0) * 100) }}%</strong>
-      </div>
-      <div class="sad-peso-card">
-        <small>{{ criterio_preferencia }}</small>
-        <strong>{{ '%.1f'|format((ahp.pesos.get(criterio_preferencia, 0) or 0) * 100) }}%</strong>
-      </div>
-    </div>
-    <small style="display:block;margin-top:6px">
-      Razão de consistência (CR) atual: <b>{{ '%.4f'|format(ahp.consistencia) if ahp.consistencia is not none else 'N/D' }}</b>
-      (valores ≤ 0,10 indicam consistência adequada nas comparações pareadas).
-    </small>
+  <div class="cf-formula-box">
+    $$\max \; Z = \sum_{j=1}^{m} L_j \, x_j \qquad \text{sujeito a:} \quad \sum_{j=1}^{m} h_j \, x_j \le H_{\text{disp}}, \qquad l_j \le x_j \le u_j, \qquad x_j \ge 0$$
   </div>
 
-  <div class="sad-bloco-tec">
-    <b>2) Programação Linear Contínua e Inteira (Simplex / HiGHS) — <code>scipy.optimize.linprog</code></b>
-    <p style="margin:0;font-size:.82rem;line-height:1.45">
-      O sistema utiliza o solver <code>HiGHS</code> via <code>scipy.optimize.linprog</code> em dois momentos complementares:
-    </p>
-    <div class="sad-formula">
-      [A] Avaliação de catálogo (avaliar_catalogo):<br>
-      minimizar   ∑ (-lucro_i · x_i)    sujeito a   ∑ (h_i · x_i) ≤ H_semanal,   0 ≤ x_i ≤ 1,   x_i ∈ ℝ<br>
-      Índice composto:  índice_i = clip(0,55 · (lucro_h_i / max_lh) + 0,25 · (concluidos_i / max_c) + 0,20 · x_i*, 0, 1)<br><br>
-      [B] Mix restante da semana (otimizar_mix_restante_semana):<br>
-      maximizar   ∑ (lucro_i · y_i)    sujeito a   ∑ (h_i · y_i) ≤ H_restantes,   0 ≤ y_i ≤ teto_restante_i,   y_i ∈ ℤ⁺
+  <div class="cf-simplex-subgrid">
+    <div class="cf-subcard">
+      <h3>2A. Mix ideal da semana (no Início)</h3>
+      <p style="margin:0 0 6px;font-size:.82rem">
+        Foca no <strong>tempo livre da agenda</strong>: considera o que já está agendado, a duração de cada serviço ($h_j$), o lucro líquido ($L_j = \text{preço}_j - \text{custo}_j$) e os limites de encaixe para sugerir onde vale buscar novas clientes na semana.
+      </p>
+      <div class="cf-grafico">
+        <canvas id="graficoMixSemanalDidatico" aria-label="Gráfico ilustrativo do mix ideal da semana"></canvas>
+      </div>
     </div>
-    <p style="margin:4px 0 0;font-size:.82rem;line-height:1.45">
-      No modelo <b>[A]</b>, o resultado contínuo <code>x_i*</code> compõe o índice de prioridade junto ao retorno por hora normalizado
-      e à demanda concluída, classificando cada serviço com <code>preco &gt; 0</code> em <em>priorizar</em>, <em>manter</em> ou <em>repensar</em>.
-      No modelo <b>[B]</b>, a restrição de integralidade (<code>integrality=1</code>) força quantidades inteiras de atendimentos adicionais
-      <code>y_i</code> respeitando as horas livres restantes no período e o limite semanal estimado a partir do histórico concluído.
-    </p>
-  </div>
 
-  <div class="sad-bloco-tec">
-    <b>3) Matriz BCG, mapa de intensidade e regras de encaixe</b>
-    <p style="margin:0;font-size:.82rem;line-height:1.45">
-      A <b>Matriz BCG</b> posiciona cada serviço cruzando retorno/hora (eixo vertical) e volume concluído (eixo horizontal) em relação às médias do portfólio.
-      O <b>mapa de calor</b> agrupa horas ocupadas por data e classifica em 5 níveis (<code>0</code> a <code>4</code>) conforme a proporção em relação ao pico do período.
-      Na busca de horários, o simulador avança em passos de 30 minutos dentro do expediente (com suporte a flexibilização pontual de trabalho ou almoço em um único dia),
-      bloqueando sobreposições com atendimentos ativos e o intervalo de almoço.
-    </p>
+    <div class="cf-subcard">
+      <h3>2B. Avaliação de serviços: Priorizar, Manter ou Repensar (em Serviços)</h3>
+      <p style="margin:0 0 6px;font-size:.82rem">
+        Foca no <strong>desempenho de cada procedimento no catálogo</strong>: ajuda a classificar os serviços para você decidir quais impulsionar, quais manter como estão e quais reavaliar.
+      </p>
+      <div class="cf-decisoes-3">
+        <div class="cf-decisao-box">
+          <strong style="color:#1f6b38">Priorizar</strong>
+          <small>Serviços com bom retorno e espaço para ganhar mais destaque na agenda e divulgação.</small>
+        </div>
+        <div class="cf-decisao-box">
+          <strong style="color:#925c07">Manter</strong>
+          <small>Serviços estáveis que atendem bem à rotina atual sem necessidade de mudança imediata.</small>
+        </div>
+        <div class="cf-decisao-box">
+          <strong style="color:#9e231b">Repensar</strong>
+          <small>Serviços com retorno ou desempenho mais justo, pedindo revisão de preço, custo ou tempo.</small>
+        </div>
+      </div>
+      <div class="cf-grafico">
+        <canvas id="graficoAvaliacaoServicosDidatico" aria-label="Gráfico ilustrativo da avaliação de serviços"></canvas>
+      </div>
+    </div>
   </div>
 </section>
 
-<div class="card row sp" style="margin-top:10px">
-  <small>Capacidade semanal configurada: <b>{{ capacidade_semanal|h_br }}</b></small>
-  <div class="row">
-    <a class="btn mini cinza" href="/configuracoes">Ajustar pesos AHP e horários</a>
-    <a class="btn mini" href="/servicos">Ver análise de serviços</a>
-  </div>
+<div class="cf-grid-2">
+  <section class="card" style="margin-bottom:0">
+    <b style="color:var(--rose-d)">3. Retorno por hora, margem e leitura BCG</b>
+    <p style="margin:6px 0 4px;font-size:.84rem">
+      Para comparar procedimentos com durações e custos diferentes, o sistema calcula o lucro líquido por hora de atendimento e a margem sobre o preço:
+    </p>
+
+    <div class="cf-formula-box">
+      $$\text{Lucro/h}_j = \frac{\text{Preço}_j - \text{Custo}_j}{h_j}, \qquad \text{Margem}_j (\%) = \frac{\text{Preço}_j - \text{Custo}_j}{\text{Preço}_j} \times 100$$
+    </div>
+
+    <div class="cf-quadrantes">
+      <div class="cf-quad">
+        <strong>Estrelas</strong>
+        <small>Alto lucro/h e alta saída: carros-chefe para priorizar na agenda.</small>
+      </div>
+      <div class="cf-quad">
+        <strong>Vacas leiteiras</strong>
+        <small>Alto lucro/h e menor volume: boas opções para encaixar em horários livres.</small>
+      </div>
+      <div class="cf-quad">
+        <strong>Interrogações</strong>
+        <small>Menor lucro/h e boa demanda: avalie preço, custo de material ou duração.</small>
+      </div>
+      <div class="cf-quad">
+        <strong>Revisar / Repensar</strong>
+        <small>Menor retorno/h e menor saída: vale reprecificar, ajustar duração ou pausar.</small>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" style="margin-bottom:0">
+    <b style="color:var(--rose-d)">4. Entradas concluídas, gastos e lucro real</b>
+    <p style="margin:6px 0 4px;font-size:.84rem">
+      Na leitura financeira, o lucro real considera o que efetivamente entrou nos atendimentos concluídos menos os gastos lançados no período — e alimenta o progresso da meta mensal:
+    </p>
+
+    <div class="cf-formula-box">
+      $$\text{Lucro real} = \text{Entradas concluídas} - \text{Gastos lançados}, \qquad \text{Meta (\%)} = \frac{\text{Lucro acumulado}}{\text{Meta mensal}} \times 100$$
+    </div>
+
+    <div class="cf-grafico">
+      <canvas id="graficoFluxoFinanceiroDidatico" aria-label="Gráfico ilustrativo de entradas, gastos e lucro real"></canvas>
+    </div>
+  </section>
 </div>
+
+<section class="card cf-rodape-info">
+  <b style="color:var(--rose-d)">Contato das desenvolvedoras e contexto do projeto</b>
+  <p style="margin:6px 0 4px;font-size:.82rem;color:var(--muted)">
+    Projeto desenvolvido no âmbito da disciplina de <strong>Sistemas de Apoio à Decisão (SAD)</strong>, curso de Bacharelado em Sistemas de Informação — CERES / Universidade Federal do Rio Grande do Norte (UFRN), 2026.
+  </p>
+  <div class="cf-contato-grid">
+    <div class="cf-contato-item">
+      <strong>Beatriz Vitória da Costa</strong>
+      <small>Contato: <em>beatriz.costa.151@ufrn.edu.br</em>
+        <em>github.com/BeatrizVCosta</em></small>
+    </div>
+    <div class="cf-contato-item">
+      <strong>Giovanna Kailany de Melo</strong>
+      <small>Contato: <em>giovanna.melo.710@ufrn.edu.br</em>
+        <em>github.com/Giovanna-Melo</em></small>
+    </div>
+    <div class="cf-contato-item">
+      <strong>Maria Eloisa da Silva Santos</strong>
+      <small>Contato: <em>eloisa.silva.102@ufrn.edu.br</em>
+        <em>github.com/EL0ISA</em></small>
+    </div>
+  </div>
+</section>
+
+<script>
+(() => {
+  if (typeof Chart === "undefined") return;
+
+  const cMix = document.getElementById("graficoMixSemanalDidatico");
+  if (cMix) {
+    new Chart(cMix, {
+      type: "bar",
+      data: {
+        labels: ["Manutenção", "Alongamento", "Esmaltação", "Spa"],
+        datasets: [
+          { label: "Já agendado (ex.)", data: [4, 2, 3, 1], backgroundColor: "#75414a", borderRadius: 4 },
+          { label: "Vagas sugeridas (ex.)", data: [2, 1, 2, 0], backgroundColor: "#c19a38", borderRadius: 4 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 11, font: { size: 10.5 } } } },
+        scales: {
+          x: { stacked: true, ticks: { font: { size: 10 } } },
+          y: { stacked: true, beginAtZero: true, ticks: { stepSize: 1, font: { size: 10 } } }
+        }
+      }
+    });
+  }
+
+  const cAv = document.getElementById("graficoAvaliacaoServicosDidatico");
+  if (cAv) {
+    new Chart(cAv, {
+      type: "bar",
+      data: {
+        labels: ["Priorizar", "Manter", "Repensar"],
+        datasets: [{
+          label: "Serviços no catálogo (ex.)",
+          data: [3, 4, 1],
+          backgroundColor: ["#2e854b", "#d49412", "#c93b32"],
+          borderRadius: 6
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { font: { size: 10.5 } } },
+          y: { beginAtZero: true, ticks: { stepSize: 1, font: { size: 10 } } }
+        }
+      }
+    });
+  }
+
+  const cFin = document.getElementById("graficoFluxoFinanceiroDidatico");
+  if (cFin) {
+    new Chart(cFin, {
+      type: "bar",
+      data: {
+        labels: ["Sem 1 (ex.)", "Sem 2 (ex.)", "Sem 3 (ex.)", "Sem 4 (ex.)"],
+        datasets: [
+          { label: "Entradas concluídas", data: [900, 1150, 980, 1240], backgroundColor: "#a85f6b", borderRadius: 5 },
+          { label: "Gastos lançados", data: [240, 310, 190, 280], backgroundColor: "#9c8f93", borderRadius: 5 },
+          { label: "Lucro real", data: [660, 840, 790, 960], backgroundColor: "#c19a38", borderRadius: 5 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 11, font: { size: 10.5 } } } },
+        scales: {
+          x: { ticks: { font: { size: 10 } } },
+          y: { beginAtZero: true, ticks: { font: { size: 10 } } }
+        }
+      }
+    });
+  }
+})();
+</script>
 
 {% endblock %}
