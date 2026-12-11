@@ -44,6 +44,16 @@
     color: #7a5a0c;
     font-size: .98rem;
   }
+  .hoje-div-rosa {
+    margin-top: 7px;
+    padding-top: 6px;
+    border-top: 1px solid #ead4d9;
+    cursor: help;
+  }
+  .hoje-div-rosa small {
+    display: block;
+    line-height: 1.3;
+  }
   .dash-grid-2 {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -444,9 +454,13 @@
     <small>{{ horas_semana|default(0)|h_br }} concluídas · {{ futuros|default(0) }} futuro(s)</small>
   </div>
   <div class="card">
-    <small>Hoje na agenda</small>
-    <div class="kpi-val">{{ total_hoje|default(0) }}</div>
-    <small>{{ dia_conteudo }}</small>
+      <small>Hoje na agenda</small>
+      <div class="kpi-val">{{ total_hoje|default(0) }}</div>
+      <div class="hoje-div-rosa" title="Sugestão para produção de conteúdo">
+        <small style="color:var(--rose-d);font-weight:700">Previsão de dia mais livre</small>
+        <small>{{ dia_conteudo }}</small>
+      </div>
+    </div>
   </div>
 </div>
 
