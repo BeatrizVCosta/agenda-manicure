@@ -1,12 +1,16 @@
 from dotenv import load_dotenv
 load_dotenv()
 
-import os, sqlite3, json, ahpy, math
+import os
+import sqlite3
 import json
+import math
 import time
+import ahpy
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from flask import Flask, g, render_template, request, redirect, url_for, flash, jsonify
+from scipy.optimize import linprog
 
 
 app = Flask(__name__)
@@ -20,6 +24,7 @@ def service_worker():
     resp.headers["Service-Worker-Allowed"] = "/"
     resp.headers["Cache-Control"] = "no-cache"
     return resp
+
 
 # ---------- BANCO DE DADOS ----------
 # Com DATABASE_URL definida, usa PostgreSQL. Sem ela, volta para o SQLite local (manicure.db).
@@ -360,10 +365,12 @@ def api_heatmap(ym):
     _cache_set(chave, payload, ttl=120)
     return payload
 
+
 # ---------- FILTROS E FORMATAÇÃO ----------
 DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
 DIAS_CONFIG = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
 DIAS_CLIENTE = list(enumerate(DIAS))
+
 
 @app.route("/api/fluxo-financeiro")
 def api_fluxo_financeiro():
@@ -399,7 +406,6 @@ def api_fluxo_financeiro():
 
     d = db()
 
-    # 1. Entradas (apenas o valor recebido nos atendimentos concluídos)
     atendimentos = d.execute(
         """
         SELECT data, COALESCE(preco, 0) AS entrada
@@ -415,7 +421,6 @@ def api_fluxo_financeiro():
         entradas_grp[chave] += float(row["entrada"] or 0)
         qtd_atend_grp[chave] += 1
 
-    # 2. Despesas (apenas os gastos reais lançados na tabela 'despesas')
     gastos = d.execute(
         """
         SELECT data, COALESCE(valor, 0) AS valor
@@ -430,7 +435,6 @@ def api_fluxo_financeiro():
         chave = dt_str[:7] if agrupar_por_mes else dt_str[:10]
         despesas_grp[chave] += float(row["valor"] or 0)
 
-    # 3. Monta a linha do tempo contínua
     labels, s_entradas, s_despesas, s_lucro, s_qtd = [], [], [], [], []
     meses_pt = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
 
@@ -479,6 +483,7 @@ def api_fluxo_financeiro():
             "atendimentos": sum(s_qtd),
         },
     })
+
 
 def formatar_duracao_hmm(horas_ou_minutos, ja_em_minutos=False):
     """Formata duração no padrão H:MM (ex.: 0.75 -> '0:45', 1.5 -> '1:30', 4.0 -> '4:00', 5.0 -> '5:00')."""
@@ -538,7 +543,6 @@ def dashboard():
     inicio_semana = hoje - timedelta(days=hoje.weekday())
     fim_semana = inicio_semana + timedelta(days=6)
 
-    # 1. Meta mensal (único indicador mensal em destaque no dashboard)
     m_ini = hoje.replace(day=1)
     m_fim = (m_ini.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
     lucro_mes = resumo(m_ini.isoformat(), m_fim.isoformat())["lucro"]
@@ -547,7 +551,6 @@ def dashboard():
     acima_meta = max(lucro_mes - meta, 0.0)
     progresso_meta = round(min(max(lucro_mes, 0.0) / meta * 100, 100.0), 1) if meta > 0 else 0.0
 
-    # 2. Indicadores financeiros da semana atual
     fin_semana = resumo(inicio_semana.isoformat(), fim_semana.isoformat())
     gastos_semana_rows = d.execute(
         """
@@ -560,7 +563,6 @@ def dashboard():
     ).fetchall()
     gastos_por_cat_semana = {r["cat"]: float(r["total"]) for r in gastos_semana_rows}
 
-    # Série diária da semana em 1 única consulta
     rows_semana_dias = d.execute(
         """
         SELECT
@@ -708,7 +710,6 @@ def dashboard():
         sugestoes_dashboard = sugerir_oportunidades_dashboard()
         _cache_set("sugestoes_dashboard", sugestoes_dashboard)
 
-    # 3. Matriz BCG dos serviços
     avaliacao_cat = avaliar_catalogo()
     bcg_servicos = []
     for item in avaliacao_cat.get("linhas", []):
@@ -729,7 +730,6 @@ def dashboard():
             "status": item.get("status") or "manter",
         })
 
-    # 4. Calendário mensal de intensidade (mês atual + lista de meses para seleção sob demanda)
     meses_rows = d.execute(
         """
         SELECT DISTINCT substr(data, 1, 7) AS ym
@@ -804,10 +804,12 @@ def dashboard():
         mix_simplex=mix_restante,
         dash_dados_json=json.dumps(dash_dados, ensure_ascii=False),
     )
+
+
 @app.route("/agenda")
 def inicio():
     garantir_banco_inicializado()
-    modo = request.args.get("modo", "semana")  # semana | mes | ano | intervalo
+    modo = request.args.get("modo", "semana")
     off = request.args.get("s", type=int) or 0
     hoje = date.today()
     hoje_iso = hoje.isoformat()
@@ -906,7 +908,6 @@ def inicio():
             "obs": r["obs"] or "",
         })
 
-    # Calcula o nível de calor (0 a 4) para cada dia do período, igual ao gráfico de calor do dashboard
     max_h_periodo = max(list(horas_por_dia_ativos.values()) + [1.0])
     calor_dias = {}
     qtd_dias_periodo = (f - ini).days + 1
@@ -963,6 +964,7 @@ def inicio():
         nomes_mes_json=json.dumps(NOMES_MES, ensure_ascii=False),
     )
 
+
 @app.post("/status/<int:i>/<st>")
 def status(i, st):
     if st in ("agendado", "concluido", "cancelado"):
@@ -970,20 +972,50 @@ def status(i, st):
         db().commit()
     return redirect(request.referrer or url_for("inicio"))
 
+
 @app.route("/oportunidades")
 def oportunidades():
     sugestoes = sugerir_oportunidades_dashboard()
-
     return render_template(
         "oportunidades.html",
-        oportunidades=sugestoes["todas"]
+        oportunidades=sugestoes["todas"],
     )
+
+
+# ---------- COMO FUNCIONA E ALGORITMOS SAD ----------
+@app.route("/como-funciona")
+@app.route("/sobre-sad")
+def como_funciona():
+    garantir_banco_inicializado()
+    cfg = ler_config()
+    try:
+        ahp_info = calcular_ahp(cfg["c12"], cfg["c13"], cfg["c23"])
+    except Exception:
+        ahp_info = {"pesos": {}, "consistencia": None}
+
+    avaliacao = avaliar_catalogo()
+    mix_sem = otimizar_mix_restante_semana(0)
+    cap_sem = round(_capacidade(cfg), 2)
+
+    return render_template(
+        "como_funciona.html",
+        cfg=cfg,
+        ahp=ahp_info,
+        criterio_ociosidade=CRITERIO_OCIOSIDADE,
+        criterio_equilibrio=CRITERIO_EQUILIBRIO,
+        criterio_preferencia=CRITERIO_PREFERENCIA,
+        capacidade_semanal=cap_sem,
+        avaliacao=avaliacao,
+        mix_semana=mix_sem,
+        niveis=NIVEIS,
+    )
+
+
 # ---------- SERVIÇOS ----------
 MOTIVOS_DESATIVACAO = ("Baixa frequência de pedidos", "Baixa rentabilidade", "Serviço temporariamente indisponível")
 
 
 def desativar_servico(d, i, motivo):
-    """Tira o serviço de circulação sem apagar nada: some dos novos agendamentos e da análise, mas continua cadastrado."""
     d.execute(
         "UPDATE servicos SET ativo=0, motivo_desativacao=?, desativado_em=? WHERE id=? AND ativo=1",
         ((motivo or "").strip() or "Motivo não informado", date.today().isoformat(), i),
@@ -1075,7 +1107,6 @@ def servico_reativar(i):
 
 @app.post("/servicos/<int:i>/excluir-definitivo")
 def servico_excluir_definitivo(i):
-    """Exclusão de verdade, só com confirmação explícita e só se não houver atendimentos ligados ao serviço."""
     d = db()
     s = d.execute("SELECT nome FROM servicos WHERE id=?", (i,)).fetchone()
     if not s:
@@ -1216,7 +1247,6 @@ def agendamentos_do_periodo(d, inicio, fim_, excluir_id=None):
 
 
 def verificar_ultrapassa_turno(duracao_min, cfg):
-    """Indica se uma duração não cabe sem atravessar o turno/almoço ou exceder o expediente padrão."""
     if duracao_min <= 0:
         return False, ""
     ini_exp = minutos_horario(cfg["hora_inicio"])
@@ -1248,7 +1278,6 @@ TIPOS_FLEXIBILIZACAO = {"trabalho", "almoco"}
 
 
 def ler_flexibilizacao(dados, exigir_quando_informado=True):
-    """Lê a flexibilização ('trabalho' ou 'almoco') exigindo início e fim com fim > início."""
     vazio = {"tipo": "", "hora_inicio": "", "hora_fim": "", "almoco_inicio": "", "almoco_fim": ""}
     tipo_raw = (dados.get("flex_tipo") or "").strip()
     if not tipo_raw:
@@ -1304,7 +1333,6 @@ def ler_flexibilizacao(dados, exigir_quando_informado=True):
 
 
 def regras_para_dia(dia_iso, cfg, flexibilizacao=None, dia_alvo=None):
-    """Aplica a flexibilização apenas quando dia_alvo coincide com o dia candidato escolhido."""
     ini_exp = minutos_horario(cfg["hora_inicio"])
     fim_exp = minutos_horario(cfg["hora_fim"])
     alm_ativo = cfg["almoco_ativo"] == "1"
@@ -1328,7 +1356,6 @@ def regras_para_dia(dia_iso, cfg, flexibilizacao=None, dia_alvo=None):
 
 
 def simular_candidatos_dia(dia, nome_dia, ocupados_dia, duracao, cfg, flexibilizacao, hoje, agora_min):
-    """Gera encaixes para um dia, testando a flexibilização nele caso ela esteja ativa."""
     dia_iso = dia.isoformat()
     candidatos = []
     modos = [None]
@@ -2402,13 +2429,15 @@ def caixa():
 
 
 # ---------- GASTOS ----------
-CATEGORIAS = ["Estoque de produtos",
+CATEGORIAS = [
+    "Estoque de produtos",
     "Descartáveis e higiene",
     "Equipamentos e ferramentas",
-    "Contas fixas",  # agrupa aluguel, energia, água e internet
-    "Café e mimos",            # café, lanche e lembrancinhas de clientes
+    "Contas fixas",
+    "Café e mimos",
     "Marketing e divulgação",
-    "Outros",]
+    "Outros",
+]
 
 
 @app.route("/gastos", methods=["GET", "POST"])
@@ -2458,14 +2487,7 @@ def gastos():
 
 
 # ---------- AVALIAÇÃO DOS SERVIÇOS (MÉTODO SIMPLEX) ----------
-# Avalia o custo-benefício de cada serviço (lucro/hora, custo direto, duração e demanda histórica)
-# usando scipy.optimize.linprog (Simplex/HiGHS) para recomendar manter, priorizar ou revisar/desativar.
-
-from scipy.optimize import linprog
-
-
 def resolver_merito_servicos(itens, orcamento_horas):
-    """x_i in [0, 1] indica o grau de manutenção/prioridade recomendado para o serviço i."""
     n = len(itens)
     if n == 0:
         return []
@@ -2473,7 +2495,6 @@ def resolver_merito_servicos(itens, orcamento_horas):
     max_custo = max([i["custo"] for i in itens] + [1.0])
     pesos_custo = [0.15 * (i["custo"] / max_custo) * max(i["lucro_h"], 1.0) for i in itens]
 
-    # linprog minimiza c·x, então usamos sinal negativo para maximizar o custo-benefício
     c = [
         -(max(i["lucro_h"], 0.0) * math.log1p(max(i["total_concluidos"], 0)) - pesos_custo[idx])
         for idx, i in enumerate(itens)
@@ -2515,7 +2536,6 @@ def _gravar(chave, valor):
 
 @app.post("/servicos/avaliacao/decidir")
 def decidir_avaliacao():
-    """Registra aceita ou ignorada sem desativar automaticamente (a nail designer decide)."""
     d, f = db(), request.form
     dec, acao = _ler("catalogo_decisoes"), f.get("acao")
     marcados = set(f.getlist("sel"))
@@ -2619,21 +2639,15 @@ def avaliar_catalogo():
             "decisao": decisoes_map.get(s["id"], ""),
         })
 
-    # Otimização linear (Simplex) para avaliar retorno relativo no portfólio
-    from scipy.optimize import linprog
-
     n = len(itens)
     c_obj = [-x["lucro"] for x in itens]
     A_ub = [[x["h"] for x in itens]]
     b_ub = [h_sem]
-    max_unid = max(h_sem / min(x["h"] for x in itens), 1.0)
     bounds = [(0.0, 1.0) for _ in range(n)]
 
-    # Normaliza pesos de demanda e retorno/hora para pontuar cada serviço entre 0 e 1
     max_lh = max([x["lucro_h"] for x in itens] + [1.0])
     max_c = max([x["total_concluidos"] for x in itens] + [1])
 
-    # Executa Simplex para verificar viabilidade e contribuição marginal do catálogo
     res = linprog(c_obj, A_ub=A_ub, b_ub=b_ub, bounds=bounds, method="highs")
     sol = list(res.x) if res.success and res.x is not None else [0.0] * n
 
@@ -2667,6 +2681,7 @@ def avaliar_catalogo():
     _cache_set("avaliar_catalogo", resultado)
     return resultado
 
+
 def otimizar_mix_restante_semana(semana_offset=0):
     chave_cache = f"mix_simplex_sem_{semana_offset}"
     cached = _cache_get(chave_cache)
@@ -2677,7 +2692,6 @@ def otimizar_mix_restante_semana(semana_offset=0):
     cfg = ler_config()
     ini, fim_ = intervalo_semana(semana_offset)
 
-    # 1. Calcula quantos dias úteis restam no período (de hoje até domingo)
     dias_validos = 0
     cursor = ini
     while cursor <= fim_:
@@ -2688,7 +2702,6 @@ def otimizar_mix_restante_semana(semana_offset=0):
     horas_dia = _capacidade(cfg) / max(len(cfg["dias_funcionamento"]), 1)
     capacidade_periodo = horas_dia * dias_validos
 
-    # 2. Horas e quantidades já preenchidas na agenda desta semana
     ocupados_rows = d.execute(
         """
         SELECT servico_id, COUNT(*) AS qtd, COALESCE(SUM(horas), 0) AS hrs
@@ -2704,7 +2717,6 @@ def otimizar_mix_restante_semana(semana_offset=0):
     qtd_semana = {r["servico_id"]: int(r["qtd"]) for r in ocupados_rows}
     horas_restantes = max(0.0, capacidade_periodo - horas_ocupadas)
 
-    # 3. Histórico concluído para teto de demanda semanal (compatível com SQLite e Postgres)
     faixa_hist = d.execute(
         "SELECT MIN(data) AS d_min, MAX(data) AS d_max FROM agendamentos WHERE status = 'concluido'"
     ).fetchone()
@@ -2741,7 +2753,6 @@ def otimizar_mix_restante_semana(semana_offset=0):
             nv = [float(s[f"horas_n{k}"] or 0) for k in (1, 2, 3, 4) if float(s[f"horas_n{k}"] or 0) > 0]
             duracao_h = (sum(nv) / len(nv)) if nv else float(s["horas"] or 1.0)
 
-        # Teto semanal estimado pelo histórico (ou mínimo de 2 atendimentos se serviço novo)
         teto_semanal = max(2, math.ceil(int(h_info["total"]) / semanas_hist)) if h_info else 2
         ja_marcados = qtd_semana.get(s["id"], 0)
         teto_restante = max(0, teto_semanal - ja_marcados)
@@ -2767,7 +2778,6 @@ def otimizar_mix_restante_semana(semana_offset=0):
         _cache_set(chave_cache, resultado)
         return resultado
 
-    # 4. Simplex Inteiro (HiGHS): maximiza lucro respeitando horas livres e demanda restante
     c_obj = [-x["lucro"] for x in itens]
     A_ub = [[x["h"] for x in itens]]
     b_ub = [horas_restantes]
@@ -2803,6 +2813,7 @@ def otimizar_mix_restante_semana(semana_offset=0):
     }
     _cache_set(chave_cache, resultado)
     return resultado
+
 
 def sugerir_oportunidades_dashboard():
     d = db()
@@ -2859,7 +2870,6 @@ def sugerir_oportunidades_dashboard():
                 })
                 alternativas.append(candidato)
 
-    # Evita repetir serviço, data e horário
     melhores = {}
     for item in alternativas:
         chave = (item["servico_id"], item["data"], item["hora"])
@@ -2871,7 +2881,6 @@ def sugerir_oportunidades_dashboard():
         ):
             melhores[chave] = item
 
-    # Prioriza primeiro quem ainda tem vaga no plano ótimo da semana (sugerir_mais_simplex > 0)
     ordem_simplex = {"priorizar": 0, "manter": 1, "": 2}
     classificadas = sorted(
         melhores.values(),
@@ -2930,6 +2939,7 @@ def sugerir_oportunidades_dashboard():
         "semana": [formatar_oportunidade(item) for item in melhores_por_dia.values()],
         "todas": [formatar_oportunidade(item) for item in classificadas],
     }
+
 
 init_db()
 if __name__ == "__main__":
