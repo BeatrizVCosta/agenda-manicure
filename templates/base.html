@@ -136,31 +136,36 @@
     </div>
   </footer>
 
-  <style>
-  .tour-backdrop {
+<style>
+  .tour-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(36, 24, 28, 0.58);
     z-index: 9990;
     display: none;
+    pointer-events: none;
   }
-  .tour-backdrop.ativo {
+  .tour-overlay.ativo {
     display: block;
   }
-  .tour-destaque {
-    position: relative !important;
-    z-index: 9992 !important;
-    background-color: var(--surface, #ffffff);
-    box-shadow: 0 0 0 4px #ffffff, 0 0 0 7px var(--rose, #a85f6b), 0 12px 28px rgba(0, 0, 0, 0.25) !important;
+  .tour-spotlight-box {
+    position: fixed;
+    z-index: 9991;
     border-radius: 12px;
-    transition: box-shadow 0.2s ease;
+    border: 3px solid var(--rose, #a85f6b);
+    box-shadow: 0 0 0 4px #ffffff, 0 0 0 9999px rgba(36, 24, 28, 0.52);
+    transition: top 0.14s ease-out, left 0.14s ease-out, width 0.14s ease-out, height 0.14s ease-out;
+    pointer-events: none;
+    display: none;
+  }
+  .tour-spotlight-box.visivel {
+    display: block;
   }
   .tour-card {
     position: fixed;
     left: 50%;
     bottom: 18px;
     transform: translateX(-50%);
-    width: min(440px, calc(100vw - 24px));
+    width: min(460px, calc(100vw - 24px));
     background: var(--surface, #ffffff);
     color: var(--txt, #382e30);
     border: 1px solid #e4cfd4;
@@ -170,14 +175,10 @@
     box-shadow: 0 14px 34px rgba(45, 25, 31, 0.26);
     z-index: 9995;
     display: none;
+    pointer-events: auto;
   }
   .tour-card.ativo {
     display: block;
-    animation: tourSubir 0.2s ease-out;
-  }
-  @keyframes tourSubir {
-    from { opacity: 0; transform: translate(-50%, 10px); }
-    to { opacity: 1; transform: translate(-50%, 0); }
   }
   .tour-topo {
     display: flex;
@@ -230,6 +231,8 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
+    flex-wrap: wrap;
+    max-width: 210px;
   }
   .tour-dot {
     width: 6px;
@@ -261,11 +264,13 @@
   }
 </style>
 
-<div class="tour-backdrop" id="tour-backdrop" aria-hidden="true"></div>
+<div class="tour-overlay" id="tour-overlay" aria-hidden="true">
+  <div class="tour-spotlight-box" id="tour-spotlight-box"></div>
+</div>
 
 <aside class="tour-card" id="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-titulo">
   <div class="tour-topo">
-    <span class="tour-etapa-pill" id="tour-etapa">Passo 1 de 15</span>
+    <span class="tour-etapa-pill" id="tour-etapa">Passo 1 de 21</span>
     <button type="button" class="tour-pular" id="tour-btn-pular">Pular tour</button>
   </div>
   <h3 class="tour-titulo" id="tour-titulo">Bem-vinda ao sistema</h3>
@@ -286,99 +291,31 @@
   const KEY_CONCLUIDO = "sad_tour_concluido";
 
   const PASSOS = [
-    {
-      rota: "/",
-      seletor: ".meta-box",
-      titulo: "1. Meta de salário mensal",
-      texto: "Acompanhe quanto falta para atingir sua meta líquida do mês e ajuste o valor sempre que precisar."
-    },
-    {
-      rota: "/",
-      seletor: ".dash-kpis",
-      titulo: "2. Resumo rápido da semana",
-      texto: "Veja o lucro semanal, atendimentos concluídos, compromissos de hoje e o dia mais leve para produzir conteúdo."
-    },
-    {
-      rota: "/",
-      seletor: "#heat-grade",
-      titulo: "3. Calendário mensal de movimento",
-      texto: "Alterne o mês no seletor e toque em qualquer dia para consultar atendimentos, horas trabalhadas e faturamento."
-    },
-    {
-      rota: "/",
-      seletor: "#graficoBcg",
-      titulo: "4. Matriz BCG dos serviços",
-      texto: "Compare retorno por hora e volume concluído para identificar Estrelas, Vacas leiteiras, Interrogações e serviços a revisar."
-    },
-    {
-      rota: "/agenda",
-      seletor: "main > .row.sp",
-      titulo: "5. Agenda semanal",
-      texto: "Navegue entre as semanas, marque atendimentos como concluídos ou cancelados e reajuste durações quando necessário."
-    },
-    {
-      rota: "/agendar",
-      seletor: "#form-busca",
-      titulo: "6. Novo agendamento inteligente",
-      texto: "Escolha o procedimento, nível de complexidade, duração, período e preferências da cliente para ranquear horários via AHP."
-    },
-    {
-      rota: "/servicos",
-      seletor: ".srv-kpis",
-      titulo: "7. Serviços · Indicadores de rentabilidade",
-      texto: "Veja o retorno médio por hora, o procedimento carro-chefe mais rentável e a margem líquida média após custos de material."
-    },
-    {
-      rota: "/servicos",
-      seletor: ".grafico-srv",
-      titulo: "8. Serviços · Gráfico de retorno por hora",
-      texto: "Compare visualmente o ganho por hora de cada procedimento e toque nas barras para ver custo, duração e concluídos."
-    },
-    {
-      rota: "/servicos",
-      seletor: "form[action='/servicos/avaliacao/decidir'] .item-avaliacao",
-      titulo: "9. Serviços · Recomendações Simplex",
-      texto: "Analise as sugestões de Priorizar, Manter ou Repensar por serviço, expanda cada card para detalhes e registre sua decisão."
-    },
-    {
-      rota: "/servicos",
-      seletor: "form[action='/servicos/salvar']:last-of-type",
-      titulo: "10. Serviços · Catálogo e novo cadastro",
-      texto: "Edite preços, custos e horas dos níveis 1 a 4 nos serviços ativos ou cadastre novos procedimentos no catálogo."
-    },
-    {
-      rota: "/financas",
-      seletor: "form[action='/financas']",
-      titulo: "11. Finanças · Filtro de período",
-      texto: "Alterne rapidamente entre Este mês, Esta semana, Este ano ou informe um intervalo personalizado de datas."
-    },
-    {
-      rota: "/financas",
-      seletor: "form[action='/gastos']",
-      titulo: "12. Finanças · Cadastrar novo gasto",
-      texto: "Lance compras de estoque de produtos ou despesas diversas informando categoria, descrição, data e valor."
-    },
-    {
-      rota: "/financas",
-      seletor: "main > .grid",
-      titulo: "13. Finanças · Totais e lançamentos",
-      texto: "Acompanhe os totais de estoque, despesas diversas e gasto geral do período, além de gerenciar os registros abaixo."
-    },
-    {
-      rota: "/configuracoes",
-      seletor: ".config-section:nth-of-type(1)",
-      titulo: "14. Configurações · Rotina de atendimento",
-      texto: "Defina horário de início e fim do expediente, intervalo de almoço e dias de folga na semana."
-    },
-    {
-      rota: "/configuracoes",
-      seletor: ".config-section:nth-of-type(4)",
-      titulo: "15. Configurações · Pesos dos critérios AHP",
-      texto: "Use os controles deslizantes para calibrar a importância entre redução de ociosidade, equilíbrio da jornada e preferência da cliente."
-    }
+    { rota: "/", seletor: ".meta-box", titulo: "Meta de salário mensal", texto: "Acompanhe o progresso do lucro do mês em relação à meta salarial e ajuste o valor direto por aqui." },
+    { rota: "/", seletor: ".dash-kpis", titulo: "Resumo da semana", texto: "Veja lucro, receita, gastos da semana, atendimentos concluídos, horas realizadas e o dia mais leve." },
+    { rota: "/", seletor: ".dash-grid-2", titulo: "Desempenho diário e composição", texto: "Alterne entre receita e horas na barra semanal e toque nas fatias da composição financeira." },
+    { rota: "/", seletor: "#graficoSimplex, #spx-visao-geral", titulo: "Mix ideal da semana (Simplex)", texto: "Confira os atendimentos agendados e as vagas sugeridas; clique em uma barra ou item para ver detalhes." },
+    { rota: "/", seletor: "#heat-grade", titulo: "Calendário mensal de movimento", texto: "Troque o mês e clique em qualquer dia para ver quantidade de atendimentos, horas e valor." },
+    { rota: "/", seletor: "#graficoBcg", titulo: "Matriz BCG dos serviços", texto: "Veja como cada serviço se posiciona entre lucro por hora e quantidade de atendimentos concluídos." },
+    { rota: "/agenda", seletor: ".ag-kpis, .ag-nav-card", titulo: "Agenda · Indicadores e período", texto: "Acompanhe ativos, horas ocupadas e cancelamentos, alternando entre Semana, Mês, Ano ou Intervalo." },
+    { rota: "/agenda", seletor: "#cal-sem-grid, #cal-mes-grid, #cal-ano-grid, #painel-dia-selecionado", titulo: "Agenda · Mapa de calor e dia", texto: "Clique em um dia no mapa de calor para abrir os atendimentos, concluir, cancelar, remarcar ou reajustar duração." },
+    { rota: "/agendar", seletor: "#form-busca", titulo: "Novo agendamento e AHP", texto: "Selecione serviço, complexidade, duração, preferências e flexibilizações para ranquear os melhores horários." },
+    { rota: "/servicos", seletor: ".srv-kpis", titulo: "Serviços · Indicadores", texto: "Consulte retorno médio por hora, melhor ganho horário e margem líquida média após custos." },
+    { rota: "/servicos", seletor: ".grafico-srv", titulo: "Serviços · Retorno por hora", texto: "Compare o retorno por hora dos procedimentos e clique nas barras para inspecionar os números." },
+    { rota: "/servicos", seletor: "form[action='/servicos/avaliacao/decidir']", titulo: "Serviços · Recomendações Simplex", texto: "Revise sugestões de Priorizar, Manter ou Repensar e registre sua decisão para cada serviço." },
+    { rota: "/servicos", seletor: ".card details.ref summary", titulo: "Serviços · Editar ou desativar serviço", texto: "Abra este menu nos serviços ativos para alterar preço, custo direto e horas por nível (N1 a N4), ou desativar o procedimento." },
+    { rota: "/servicos", seletor: "form.card[action='/servicos/salvar']", titulo: "Serviços · Cadastrar novo serviço", texto: "Preencha nome, preço, custo direto e horas por nível de complexidade (N1 a N4) para adicionar um novo serviço ao catálogo." },
+    { rota: "/financas", seletor: "#graficoFluxoTempo", titulo: "Finanças · Fluxo no tempo", texto: "Compare entradas concluídas, gastos lançados e lucro real no período selecionado." },
+    { rota: "/financas", seletor: "#graficoGastos", titulo: "Finanças · Gastos e categorias", texto: "Veja a distribuição dos gastos por categoria no card do gráfico e clique nas fatias para filtrar os lançamentos." },
+    { rota: "/financas", seletor: "#lista-gastos-container", titulo: "Finanças · Histórico de gastos", texto: "Filtre por categoria ou palavra-chave e remova lançamentos quando precisar." },
+    { rota: "/configuracoes", seletor: ".config-section:nth-of-type(1)", titulo: "Configurações · Expediente, almoço e folgas", texto: "Defina horário de trabalho, pausa para almoço e dias de folga que baseiam a disponibilidade da agenda." },
+    { rota: "/configuracoes", seletor: ".config-section:nth-of-type(2)", titulo: "Configurações · Regras e parâmetros do sistema", texto: "Ajuste os parâmetros operacionais que alimentam os cálculos e o comportamento do sistema." },
+    { rota: "/configuracoes", seletor: ".config-section:nth-of-type(3)", titulo: "Configurações · Critérios e apoio à decisão (SAD)", texto: "Configure os ajustes ligados ao suporte à decisão para alinhar as recomendações à sua realidade." },
+    { rota: "/configuracoes", seletor: ".config-section:nth-of-type(4)", titulo: "Configurações · Pesos e consistência AHP", texto: "Compare os critérios do AHP e acompanhe a razão de consistência usada para ranquear os horários." }
   ];
 
-  const backdrop = document.getElementById("tour-backdrop");
+  const overlay = document.getElementById("tour-overlay");
+  const spotlightBox = document.getElementById("tour-spotlight-box");
   const card = document.getElementById("tour-card");
   const elEtapa = document.getElementById("tour-etapa");
   const elTitulo = document.getElementById("tour-titulo");
@@ -390,17 +327,57 @@
 
   let passoAtual = 0;
   let alvoAtual = null;
+  let rafId = null;
 
-  function limparDestaque() {
-    document.querySelectorAll(".tour-destaque").forEach((el) => {
-      el.classList.remove("tour-destaque");
-    });
-    alvoAtual = null;
+  function resolverAlvo(seletor) {
+    const el = document.querySelector(seletor);
+    if (!el || el === document.body || el.tagName === "MAIN") return null;
+    if (el.tagName === "CANVAS") {
+      return el.closest(".card") || el;
+    }
+    return el;
+  }
+
+  function posicionarSpotlight() {
+    if (!alvoAtual || !alvoAtual.isConnected) {
+      spotlightBox.classList.remove("visivel");
+      return;
+    }
+    const rect = alvoAtual.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) {
+      spotlightBox.classList.remove("visivel");
+      return;
+    }
+    const pad = 6;
+    spotlightBox.style.top = `${Math.max(8, rect.top - pad)}px`;
+    spotlightBox.style.left = `${Math.max(8, rect.left - pad)}px`;
+    spotlightBox.style.width = `${Math.min(window.innerWidth - 16, rect.width + pad * 2)}px`;
+    spotlightBox.style.height = `${Math.min(window.innerHeight - 16, rect.height + pad * 2)}px`;
+    spotlightBox.classList.add("visivel");
+  }
+
+  function acompanharRolagem(duracaoMs = 750) {
+    if (rafId) cancelAnimationFrame(rafId);
+    const inicio = performance.now();
+    const tick = (agora) => {
+      posicionarSpotlight();
+      if (agora - inicio < duracaoMs) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = null;
+      }
+    };
+    rafId = requestAnimationFrame(tick);
   }
 
   function encerrarTour(marcarConcluido = true) {
-    limparDestaque();
-    backdrop.classList.remove("ativo");
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    alvoAtual = null;
+    spotlightBox.classList.remove("visivel");
+    overlay.classList.remove("ativo");
     card.classList.remove("ativo");
     localStorage.removeItem(KEY_ATIVO);
     localStorage.removeItem(KEY_PASSO);
@@ -426,14 +403,14 @@
     }
 
     passoAtual = indice;
-    limparDestaque();
+    alvoAtual = resolverAlvo(passo.seletor);
 
-    const alvo = document.querySelector(passo.seletor);
-    if (alvo && alvo !== document.body && alvo.tagName !== "MAIN") {
-      alvoAtual = alvo;
-      alvo.classList.add("tour-destaque");
-      const altoDemais = alvo.getBoundingClientRect().height > window.innerHeight * 0.55;
-      alvo.scrollIntoView({ behavior: "smooth", block: altoDemais ? "start" : "center" });
+    if (alvoAtual) {
+      const altoDemais = alvoAtual.getBoundingClientRect().height > window.innerHeight * 0.55;
+      alvoAtual.scrollIntoView({ behavior: "smooth", block: altoDemais ? "start" : "center" });
+      acompanharRolagem(800);
+    } else {
+      spotlightBox.classList.remove("visivel");
     }
 
     elEtapa.textContent = `Passo ${indice + 1} de ${PASSOS.length}`;
@@ -450,14 +427,17 @@
     btnVoltar.style.visibility = indice === 0 ? "hidden" : "visible";
     btnProximo.textContent = indice === PASSOS.length - 1 ? "Concluir ✓" : "Próximo →";
 
-    backdrop.classList.add("ativo");
+    overlay.classList.add("ativo");
     card.classList.add("ativo");
+    posicionarSpotlight();
   }
+
+  window.addEventListener("scroll", posicionarSpotlight, { passive: true });
+  window.addEventListener("resize", posicionarSpotlight, { passive: true });
 
   btnVoltar.addEventListener("click", () => irParaPasso(passoAtual - 1));
   btnProximo.addEventListener("click", () => irParaPasso(passoAtual + 1));
   btnPular.addEventListener("click", () => encerrarTour(true));
-  backdrop.addEventListener("click", () => encerrarTour(true));
 
   const rodapeBase = document.querySelector(".rodape-base");
   if (rodapeBase) {
